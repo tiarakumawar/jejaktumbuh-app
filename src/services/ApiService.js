@@ -51,7 +51,9 @@ function pesanError(data, status) {
     }
   }
   if (status === 400 && data && data.message === 'Failed to authenticate.') return 'Email atau password salah.';
-  if (status === 401 || status === 403) return 'Sesi login habis. Silakan login ulang.';
+  if (status === 401) return 'Sesi login habis. Silakan login ulang.';
+  if (status === 403) return 'Kamu tidak punya akses ke data ini.';
+  // Pesan dari server (misalnya validasi usia, berat, dan tinggi) ditampilkan apa adanya
   return (data && data.message) || `Terjadi kesalahan (kode ${status}).`;
 }
 
@@ -98,6 +100,12 @@ export async function getMeasurements(token, childId) {
     { token }
   );
   return data.items;
+}
+
+// Jumlah seluruh pengukuran milik akun ini (PocketBase mengirim totalItems)
+export async function countMeasurements(token) {
+  const data = await own('/measurements?perPage=1&fields=id', { token });
+  return data.totalItems;
 }
 
 export function createMeasurement(token, { childId, measuredAt, weightKg, heightCm }) {
