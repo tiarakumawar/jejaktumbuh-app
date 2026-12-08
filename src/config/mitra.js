@@ -12,9 +12,11 @@ export const MITRA = [
     path: '/assessments/quick',
   },
   {
+    // Aiko: kode lengkap menyusul. Selama URL kosong atau /health gagal,
+    // layar menampilkan pesan bahwa layanan belum tersedia.
     key: 'mitra2',
-    nama: 'Kelompok Mitra 2',
-    deskripsi: 'Isi dengan layanan dari kelompok kedua',
+    nama: 'Aiko',
+    deskripsi: 'Layanan Aiko',
     baseUrl: process.env.EXPO_PUBLIC_MITRA2_URL || '',
     path: '/items', // ganti sesuai endpoint GET dari kelompok mitra
     fieldJudul: ['name', 'nama', 'title', 'judul'],

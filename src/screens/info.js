@@ -415,31 +415,34 @@ export function FasilitasDetailScreen({ navigation, route }) {
 }
 
 // ---------- Data dari API kelompok lain ----------
+// Kalau URL belum diisi atau /health gagal, tampilkan pesan "belum tersedia" tanpa crash.
+async function muatMitra(key) {
+  if (!(await Api.cekMitraHidup(key))) return { tersedia: false, items: [] };
+  return { tersedia: true, items: await Api.getMitraData(key) };
+}
+
 export function MitraScreen({ navigation, route }) {
-  const { key } = route.params;
-  const m = Api.MITRA.find((x) => x.key === key);
-  const { data, error, refreshing, reload } = useLoad(() => Api.getMitraData(key), [key]);
+  const key = route.params && route.params.key;
+  const m = Api.MITRA.find((x) => x.key === key) || { nama: 'Layanan', deskripsi: '' };
+  const { data, error, refreshing, reload } = useLoad(() => muatMitra(key), [key]);
+  const tidakTersedia = data && !data.tersedia;
   return (
     <Screen>
       <FlatList
         contentContainerStyle={s.content}
-        data={data || []}
+        data={data ? data.items : []}
         keyExtractor={(x) => x.id}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={reload} />}
         ListHeaderComponent={(
           <View style={{ marginBottom: 4 }}>
             <AppBar title={m.nama} onBack={() => navigation.goBack()} />
-            <View style={[s.row, { gap: 8, marginBottom: 16, alignItems: 'flex-start' }]}>
-              <View style={{ marginTop: 1 }}><Icon name="info" size={16} color={C.muted} /></View>
-              <Text style={[s.muted, { flex: 1 }]}>
-                {m.deskripsi}. Sumber: {m.baseUrl ? m.baseUrl + m.path : 'belum diatur'}
-              </Text>
-            </View>
             {error ? <ErrorBox message={error} onRetry={reload} /> : null}
             {!data && !error ? <Loading /> : null}
           </View>
         )}
-        ListEmptyComponent={data ? <Empty text="Belum ada data dari layanan ini." /> : null}
+        ListEmptyComponent={tidakTersedia ? (
+          <Empty icon="info" text={`Layanan ${m.nama} belum tersedia, coba lagi nanti.`} action="Coba lagi" onAction={reload} />
+        ) : data ? <Empty text="Belum ada data dari layanan ini." /> : null}
         renderItem={({ item }) => (
           <Card>
             <Text style={[s.h3, { fontSize: 14 }]}>{item.judul}</Text>

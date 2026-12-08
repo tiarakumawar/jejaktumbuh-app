@@ -146,6 +146,19 @@ function ambilField(obj, kandidat) {
   return '';
 }
 
+// Cek apakah layanan mitra hidup: URL terisi dan GET /health berhasil.
+// Tidak pernah melempar error, supaya layar cukup menampilkan pesan "belum tersedia".
+export async function cekMitraHidup(key) {
+  const m = MITRA.find((x) => x.key === key);
+  if (!m || !m.baseUrl) return false;
+  try {
+    await request(m.baseUrl, '/health', { timeout: 8000 });
+    return true;
+  } catch (_) {
+    return false;
+  }
+}
+
 // Ambil data dari satu kelompok mitra, lalu seragamkan bentuknya
 export async function getMitraData(key) {
   const m = MITRA.find((x) => x.key === key);
