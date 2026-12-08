@@ -1,16 +1,15 @@
 // Konfigurasi API kelompok lain yang dipanggil aplikasi.
-// Isi URL di file .env (EXPO_PUBLIC_MITRA1_URL, EXPO_PUBLIC_MITRA2_URL),
-// lalu sesuaikan nama, path endpoint, dan nama field yang ditampilkan.
+// Isi URL di file .env (EXPO_PUBLIC_MITRA1_URL, EXPO_PUBLIC_MITRA2_URL).
 
 export const MITRA = [
   {
+    // CekJajan tidak punya daftar produk publik. Yang dipakai adalah penilaian cepat
+    // dari angka label gizi (lihat cekJajanCepat di ApiService.js dan layar CekJajan).
     key: 'mitra1',
-    nama: 'CekJajan (Kelompok MandaBita)',
-    deskripsi: 'Informasi kandungan gula, garam, dan lemak jajanan anak',
-    baseUrl: process.env.EXPO_PUBLIC_MITRA1_URL || '',
-    path: '/products', // ganti sesuai endpoint GET dari kelompok mitra
-    fieldJudul: ['name', 'nama', 'title', 'judul'],
-    fieldKeterangan: ['description', 'deskripsi', 'summary', 'category', 'kategori'],
+    nama: 'CekJajan',
+    deskripsi: 'Penilaian kadar gula, garam, dan lemak jajanan anak',
+    baseUrl: process.env.EXPO_PUBLIC_MITRA1_URL || 'https://mandabita.stei.site/api',
+    path: '/assessments/quick',
   },
   {
     key: 'mitra2',

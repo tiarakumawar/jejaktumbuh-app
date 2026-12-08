@@ -103,7 +103,7 @@ export function BerandaScreen({ navigation }) {
     { label: 'Gigi', icon: 'smile', bg: C.primary100, fg: C.primary,
       onPress: () => navigation.navigate('Artikel', { kategori: 'gigi' }) },
     { label: 'Jajanan', icon: 'scan', bg: NADA.orange.bg, fg: C.orange,
-      onPress: () => navigation.navigate('Mitra', { key: Api.MITRA[0].key }) },
+      onPress: () => navigation.navigate('CekJajan') },
   ];
 
   return (

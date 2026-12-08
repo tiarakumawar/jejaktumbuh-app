@@ -12,6 +12,7 @@ import {
 } from '@expo-google-fonts/poppins';
 import { AuthProvider, useAuth } from './src/context/AuthContext';
 import { LoginScreen, RegisterScreen } from './src/screens/auth';
+import { CekJajanScreen } from './src/screens/jajan';
 import {
   ArtikelDetailScreen, ArtikelScreen, BerandaScreen, FasilitasDetailScreen, LayananScreen, MitraScreen,
 } from './src/screens/info';
@@ -92,6 +93,7 @@ function Root() {
           <Stack.Screen name="ArtikelDetail" component={ArtikelDetailScreen} />
           <Stack.Screen name="FasilitasDetail" component={FasilitasDetailScreen} />
           <Stack.Screen name="Mitra" component={MitraScreen} />
+          <Stack.Screen name="CekJajan" component={CekJajanScreen} />
           <Stack.Screen name="AnakDetail" component={AnakDetailScreen} />
           <Stack.Screen name="TambahAnak" component={TambahAnakScreen} />
           <Stack.Screen name="TambahPengukuran" component={TambahPengukuranScreen} />

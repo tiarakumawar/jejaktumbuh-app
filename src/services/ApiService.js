@@ -160,3 +160,62 @@ export async function getMitraData(key) {
 }
 
 export { MITRA };
+
+// ---------- CekJajan (Kelompok MandaBita) ----------
+// Endpoint publik tanpa login, dibatasi 60 request per menit per IP.
+// Karena itu fungsi ini hanya dipanggil saat tombol "Nilai Jajanan" ditekan.
+
+// Ubah isi "detail" dari error 422 menjadi kalimat yang mudah dibaca
+function pesanDetail(detail) {
+  if (typeof detail === 'string') return detail;
+  if (Array.isArray(detail) && detail.length) {
+    return detail
+      .map((d) => {
+        const field = Array.isArray(d.loc) ? d.loc[d.loc.length - 1] : '';
+        return field ? `${field}: ${d.msg}` : d.msg;
+      })
+      .filter(Boolean)
+      .join('\n');
+  }
+  return '';
+}
+
+export async function cekJajanCepat({ takaranSaji, satuan, gula, natrium, lemak }) {
+  const m = MITRA.find((x) => x.key === 'mitra1');
+  const params =
+    `takaran_saji=${q(takaranSaji)}&satuan_takaran=${q(satuan)}` +
+    `&gula_g=${q(gula)}&natrium_mg=${q(natrium)}&lemak_g=${q(lemak)}`;
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 15000);
+  try {
+    const res = await fetch(`${m.baseUrl}${m.path}?${params}`, {
+      headers: { Accept: 'application/json' },
+      signal: controller.signal,
+    });
+    const text = await res.text();
+    let data = null;
+    try {
+      data = text ? JSON.parse(text) : null;
+    } catch (_) {
+      data = null;
+    }
+    if (res.ok && data) return data;
+    // Validasi CekJajan: 400 dengan { error: { message } } (sudah berbahasa Indonesia),
+    // atau 422 dengan field "detail"
+    if (res.status === 400 || res.status === 422) {
+      const isi = (data && data.error && data.error.message) || pesanDetail(data && data.detail);
+      throw new Error(`Data label gizi tidak valid.${isi ? `\n${isi}` : ''}`);
+    }
+    if (res.status === 429) throw new Error('Terlalu banyak permintaan ke CekJajan. Tunggu satu menit lalu coba lagi.');
+    if (res.status === 530 || res.status === 502 || res.status === 503) {
+      throw new Error('Layanan CekJajan sedang tidak aktif. Coba lagi nanti.');
+    }
+    throw new Error(`CekJajan membalas dengan kesalahan (kode ${res.status}).`);
+  } catch (e) {
+    if (e.name === 'AbortError') throw new Error('CekJajan tidak merespons dalam 15 detik. Periksa koneksi internet lalu coba lagi.');
+    if (e.message === 'Network request failed') throw new Error('Tidak bisa terhubung ke CekJajan. Periksa koneksi internet.');
+    throw e;
+  } finally {
+    clearTimeout(timer);
+  }
+}

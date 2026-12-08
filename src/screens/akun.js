@@ -66,7 +66,7 @@ export function AkunScreen({ navigation }) {
               </Text>
               <Text style={[s.small, { marginTop: 10 }]}>JejakTumbuh API</Text>
               <Text style={[s.body, { fontSize: 12, lineHeight: 18 }]}>{Api.API_URL}</Text>
-              {Api.MITRA.map((m) => (
+              {Api.MITRA.filter((m) => m.baseUrl).map((m) => (
                 <View key={m.key} style={{ marginTop: 6 }}>
                   <Text style={s.small}>{m.nama}</Text>
                   <Text style={[s.body, { fontSize: 12, lineHeight: 18 }]}>{m.baseUrl ? m.baseUrl + m.path : 'belum diatur'}</Text>
