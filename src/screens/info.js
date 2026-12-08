@@ -422,7 +422,7 @@ async function muatMitra(key) {
 }
 
 export function MitraScreen({ navigation, route }) {
-  const key = route.params && route.params.key;
+  const key = route.params?.key;
   const m = Api.MITRA.find((x) => x.key === key) || { nama: 'Layanan', deskripsi: '' };
   const { data, error, refreshing, reload } = useLoad(() => muatMitra(key), [key]);
   const tidakTersedia = data && !data.tersedia;

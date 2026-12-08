@@ -6,6 +6,10 @@ import { useAuth } from '../context/AuthContext';
 import * as Api from '../services/ApiService';
 import { Icon } from '../components/icons';
 import { Avatar, C, Card, F, IconBox, Screen, s } from '../components/ui';
+import appConfig from '../../app.json';
+
+// Versi aplikasi diambil dari app.json, sama dengan versi APK
+export const VERSI_APP = appConfig.expo.version;
 
 function Menu({ icon, label, onPress, buka, tone = 'primary', warna = C.text, panah = true }) {
   return (
@@ -57,6 +61,7 @@ export function AkunScreen({ navigation }) {
 
         <Card style={{ padding: 8 }}>
           <Menu icon="baby" label="Data anak" onPress={() => navigation.navigate('Anakku')} />
+          <Menu icon="activity" label="Layanan Aiko" onPress={() => navigation.navigate('Mitra', { key: 'mitra2' })} />
           <Menu icon="info" label="Tentang JejakTumbuh" buka={tentang} onPress={() => setTentang((v) => !v)} />
           {tentang ? (
             <View style={{ paddingHorizontal: 8, paddingBottom: 8, paddingTop: 4 }}>
@@ -64,7 +69,9 @@ export function AkunScreen({ navigation }) {
                 Pemantauan tumbuh kembang anak usia 0 sampai 18 tahun. Status gizi dihitung dengan standar WHO
                 dan Permenkes No. 2 Tahun 2020.
               </Text>
-              <Text style={[s.small, { marginTop: 10 }]}>JejakTumbuh API</Text>
+              <Text style={[s.small, { marginTop: 10 }]}>Versi aplikasi</Text>
+              <Text style={[s.body, { fontSize: 12, lineHeight: 18 }]}>{VERSI_APP}</Text>
+              <Text style={[s.small, { marginTop: 6 }]}>JejakTumbuh API</Text>
               <Text style={[s.body, { fontSize: 12, lineHeight: 18 }]}>{Api.API_URL}</Text>
               {Api.MITRA.filter((m) => m.baseUrl).map((m) => (
                 <View key={m.key} style={{ marginTop: 6 }}>
@@ -79,6 +86,7 @@ export function AkunScreen({ navigation }) {
         <Card style={{ padding: 8 }}>
           <Menu icon="logout" label="Keluar" tone="red" warna={C.danger} panah={false} onPress={logout} />
         </Card>
+        <Text style={[s.small, { textAlign: 'center' }]}>JejakTumbuh versi {VERSI_APP}</Text>
       </ScrollView>
     </Screen>
   );

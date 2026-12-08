@@ -40,21 +40,27 @@ async function request(baseUrl, path, { method = 'GET', body, token, timeout = 1
   }
 }
 
+// Pesan dari error validasi per field PocketBase (data.data), atau null kalau tidak ada
+function pesanField(data) {
+  const rincian = data?.data;
+  if (!rincian || typeof rincian !== 'object') return null;
+  const first = Object.entries(rincian)[0];
+  if (!first) return null;
+  const [field, info] = first;
+  if (field === 'email' && info?.code === 'validation_not_unique') return 'Email sudah terdaftar.';
+  if (info?.message) return `${field}: ${info.message}`;
+  return null;
+}
+
 // Ubah pesan error PocketBase menjadi kalimat yang mudah dibaca
 function pesanError(data, status) {
-  if (data && data.data && typeof data.data === 'object') {
-    const first = Object.entries(data.data)[0];
-    if (first) {
-      const [field, info] = first;
-      if (field === 'email' && info.code === 'validation_not_unique') return 'Email sudah terdaftar.';
-      if (info && info.message) return `${field}: ${info.message}`;
-    }
-  }
-  if (status === 400 && data && data.message === 'Failed to authenticate.') return 'Email atau password salah.';
+  const field = pesanField(data);
+  if (field) return field;
+  if (status === 400 && data?.message === 'Failed to authenticate.') return 'Email atau password salah.';
   if (status === 401) return 'Sesi login habis. Silakan login ulang.';
   if (status === 403) return 'Kamu tidak punya akses ke data ini.';
   // Pesan dari server (misalnya validasi usia, berat, dan tinggi) ditampilkan apa adanya
-  return (data && data.message) || `Terjadi kesalahan (kode ${status}).`;
+  return data?.message || `Terjadi kesalahan (kode ${status}).`;
 }
 
 const own = (path, opts) => request(API_URL, path, opts);
@@ -95,10 +101,8 @@ export function deleteChild(token, id) {
 
 // ---------- Pengukuran + status gizi (growth-service, wajib login) ----------
 export async function getMeasurements(token, childId) {
-  const data = await own(
-    `/measurements?filter=${q(`child='${childId}'`)}&sort=-measured_at&perPage=100`,
-    { token }
-  );
+  const filter = q(`child='${childId}'`);
+  const data = await own(`/measurements?filter=${filter}&sort=-measured_at&perPage=100`, { token });
   return data.items;
 }
 
@@ -123,7 +127,8 @@ export function createMeasurement(token, { childId, measuredAt, weightKg, height
 
 // ---------- Artikel & fasilitas (recommendation-service, publik) ----------
 export async function getArticles(category) {
-  const filter = category ? `&filter=${q(`category='${category}'`)}` : '';
+  const kondisi = q(`category='${category}'`);
+  const filter = category ? `&filter=${kondisi}` : '';
   const data = await own(`/articles?sort=-created&perPage=50${filter}`);
   return data.items;
 }
@@ -133,7 +138,8 @@ export function getArticle(id) {
 }
 
 export async function getFacilities(type) {
-  const filter = type ? `&filter=${q(`type='${type}'`)}` : '';
+  const kondisi = q(`type='${type}'`);
+  const filter = type ? `&filter=${kondisi}` : '';
   const data = await own(`/facilities?sort=name&perPage=50${filter}`);
   return data.items;
 }
@@ -141,7 +147,7 @@ export async function getFacilities(type) {
 // ---------- API kelompok lain ----------
 function ambilField(obj, kandidat) {
   for (const k of kandidat) {
-    if (obj && obj[k] != null && obj[k] !== '') return String(obj[k]);
+    if (obj?.[k] != null && obj[k] !== '') return String(obj[k]);
   }
   return '';
 }
@@ -150,11 +156,14 @@ function ambilField(obj, kandidat) {
 // Tidak pernah melempar error, supaya layar cukup menampilkan pesan "belum tersedia".
 export async function cekMitraHidup(key) {
   const m = MITRA.find((x) => x.key === key);
-  if (!m || !m.baseUrl) return false;
+  if (!m?.baseUrl) return false;
   try {
     await request(m.baseUrl, '/health', { timeout: 8000 });
     return true;
-  } catch (_) {
+  } catch (e) {
+    // Gagal terhubung, timeout, atau /health error berarti layanan belum tersedia.
+    // Error tidak diteruskan ke layar; cukup dicatat saat mode pengembangan.
+    if (__DEV__) console.log(`Layanan ${key} belum tersedia: ${e.message}`);
     return false;
   }
 }
@@ -162,7 +171,7 @@ export async function cekMitraHidup(key) {
 // Ambil data dari satu kelompok mitra, lalu seragamkan bentuknya
 export async function getMitraData(key) {
   const m = MITRA.find((x) => x.key === key);
-  if (!m || !m.baseUrl) throw new Error('URL API belum diisi di file .env');
+  if (!m?.baseUrl) throw new Error('URL API belum diisi di file .env');
   const data = await request(m.baseUrl, m.path);
   const list = Array.isArray(data) ? data : data.items || data.data || data.results || [];
   return list.slice(0, 10).map((item, i) => ({
@@ -193,6 +202,39 @@ function pesanDetail(detail) {
   return '';
 }
 
+// Baca isi respons sebagai JSON; null kalau kosong atau bukan JSON
+async function bacaJson(res) {
+  const text = await res.text();
+  try {
+    return text ? JSON.parse(text) : null;
+  } catch (_) {
+    return null; // bukan JSON (misalnya halaman error Cloudflare), diperlakukan seperti tanpa isi
+  }
+}
+
+// Pesan untuk respons CekJajan yang tidak berhasil
+function pesanErrorCekJajan(status, data) {
+  // Validasi CekJajan: 400 dengan { error: { message } } (sudah berbahasa Indonesia),
+  // atau 422 dengan field "detail"
+  if (status === 400 || status === 422) {
+    const isi = data?.error?.message || pesanDetail(data?.detail);
+    const tambahan = isi ? `\n${isi}` : '';
+    return `Data label gizi tidak valid.${tambahan}`;
+  }
+  if (status === 429) return 'Terlalu banyak permintaan ke CekJajan. Tunggu satu menit lalu coba lagi.';
+  if (status === 530 || status === 502 || status === 503) {
+    return 'Layanan CekJajan sedang tidak aktif. Coba lagi nanti.';
+  }
+  return `CekJajan membalas dengan kesalahan (kode ${status}).`;
+}
+
+// Ubah error timeout dan jaringan mati menjadi pesan yang jelas; error lain diteruskan apa adanya
+function errorKoneksiCekJajan(e) {
+  if (e.name === 'AbortError') return new Error('CekJajan tidak merespons dalam 15 detik. Periksa koneksi internet lalu coba lagi.');
+  if (e.message === 'Network request failed') return new Error('Tidak bisa terhubung ke CekJajan. Periksa koneksi internet.');
+  return e;
+}
+
 export async function cekJajanCepat({ takaranSaji, satuan, gula, natrium, lemak }) {
   const m = MITRA.find((x) => x.key === 'mitra1');
   const params =
@@ -205,29 +247,11 @@ export async function cekJajanCepat({ takaranSaji, satuan, gula, natrium, lemak 
       headers: { Accept: 'application/json' },
       signal: controller.signal,
     });
-    const text = await res.text();
-    let data = null;
-    try {
-      data = text ? JSON.parse(text) : null;
-    } catch (_) {
-      data = null;
-    }
+    const data = await bacaJson(res);
     if (res.ok && data) return data;
-    // Validasi CekJajan: 400 dengan { error: { message } } (sudah berbahasa Indonesia),
-    // atau 422 dengan field "detail"
-    if (res.status === 400 || res.status === 422) {
-      const isi = (data && data.error && data.error.message) || pesanDetail(data && data.detail);
-      throw new Error(`Data label gizi tidak valid.${isi ? `\n${isi}` : ''}`);
-    }
-    if (res.status === 429) throw new Error('Terlalu banyak permintaan ke CekJajan. Tunggu satu menit lalu coba lagi.');
-    if (res.status === 530 || res.status === 502 || res.status === 503) {
-      throw new Error('Layanan CekJajan sedang tidak aktif. Coba lagi nanti.');
-    }
-    throw new Error(`CekJajan membalas dengan kesalahan (kode ${res.status}).`);
+    throw new Error(pesanErrorCekJajan(res.status, data));
   } catch (e) {
-    if (e.name === 'AbortError') throw new Error('CekJajan tidak merespons dalam 15 detik. Periksa koneksi internet lalu coba lagi.');
-    if (e.message === 'Network request failed') throw new Error('Tidak bisa terhubung ke CekJajan. Periksa koneksi internet.');
-    throw e;
+    throw errorKoneksiCekJajan(e);
   } finally {
     clearTimeout(timer);
   }

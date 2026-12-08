@@ -22,3 +22,6 @@ web-build/
 # lain-lain
 npm-debug.*
 .DS_Store
+
+# variabel lingkungan lokal (berisi URL API); contoh isinya ada di .env.example
+.env
