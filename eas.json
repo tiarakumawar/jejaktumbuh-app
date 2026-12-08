@@ -1,0 +1,20 @@
+{
+  "cli": {
+    "version": ">= 16.0.0",
+    "appVersionSource": "local"
+  },
+  "build": {
+    "preview": {
+      "distribution": "internal",
+      "environment": "preview",
+      "android": {
+        "buildType": "apk"
+      },
+      "env": {
+        "EXPO_PUBLIC_API_URL": "https://jejaktumbuh.stei.fun/api",
+        "EXPO_PUBLIC_MITRA1_URL": "https://mandabita.stei.site/api",
+        "EXPO_PUBLIC_MITRA2_URL": "https://aiko.stei.site/api"
+      }
+    }
+  }
+}
