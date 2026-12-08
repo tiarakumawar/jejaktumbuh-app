@@ -13,8 +13,9 @@ import {
 import { AuthProvider, useAuth } from './src/context/AuthContext';
 import { LoginScreen, RegisterScreen } from './src/screens/auth';
 import { CekJajanScreen } from './src/screens/jajan';
+import { KuisGiziScreen } from './src/screens/kuis';
 import {
-  ArtikelDetailScreen, ArtikelScreen, BerandaScreen, FasilitasDetailScreen, LayananScreen, MitraScreen,
+  ArtikelDetailScreen, ArtikelScreen, BerandaScreen, FasilitasDetailScreen, LayananScreen,
 } from './src/screens/info';
 import {
   AnakDetailScreen, AnakkuScreen, HasilPengukuranScreen, TambahAnakScreen, TambahPengukuranScreen,
@@ -92,7 +93,7 @@ function Root() {
           <Stack.Screen name="Artikel" component={ArtikelScreen} />
           <Stack.Screen name="ArtikelDetail" component={ArtikelDetailScreen} />
           <Stack.Screen name="FasilitasDetail" component={FasilitasDetailScreen} />
-          <Stack.Screen name="Mitra" component={MitraScreen} />
+          <Stack.Screen name="KuisGizi" component={KuisGiziScreen} />
           <Stack.Screen name="CekJajan" component={CekJajanScreen} />
           <Stack.Screen name="AnakDetail" component={AnakDetailScreen} />
           <Stack.Screen name="TambahAnak" component={TambahAnakScreen} />

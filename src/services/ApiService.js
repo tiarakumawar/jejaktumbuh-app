@@ -145,43 +145,88 @@ export async function getFacilities(type) {
 }
 
 // ---------- API kelompok lain ----------
-function ambilField(obj, kandidat) {
-  for (const k of kandidat) {
-    if (obj?.[k] != null && obj[k] !== '') return String(obj[k]);
-  }
-  return '';
-}
-
-// Cek apakah layanan mitra hidup: URL terisi dan GET /health berhasil.
-// Tidak pernah melempar error, supaya layar cukup menampilkan pesan "belum tersedia".
-export async function cekMitraHidup(key) {
-  const m = MITRA.find((x) => x.key === key);
-  if (!m?.baseUrl) return false;
-  try {
-    await request(m.baseUrl, '/health', { timeout: 8000 });
-    return true;
-  } catch (e) {
-    // Gagal terhubung, timeout, atau /health error berarti layanan belum tersedia.
-    // Error tidak diteruskan ke layar; cukup dicatat saat mode pengembangan.
-    if (__DEV__) console.log(`Layanan ${key} belum tersedia: ${e.message}`);
-    return false;
-  }
-}
-
-// Ambil data dari satu kelompok mitra, lalu seragamkan bentuknya
-export async function getMitraData(key) {
-  const m = MITRA.find((x) => x.key === key);
-  if (!m?.baseUrl) throw new Error('URL API belum diisi di file .env');
-  const data = await request(m.baseUrl, m.path);
-  const list = Array.isArray(data) ? data : data.items || data.data || data.results || [];
-  return list.slice(0, 10).map((item, i) => ({
-    id: String(item.id ?? i),
-    judul: ambilField(item, m.fieldJudul) || `Data ${i + 1}`,
-    keterangan: ambilField(item, m.fieldKeterangan),
-  }));
-}
-
 export { MITRA };
+
+// Baca isi respons sebagai JSON; null kalau kosong atau bukan JSON
+async function bacaJson(res) {
+  const text = await res.text();
+  try {
+    return text ? JSON.parse(text) : null;
+  } catch (_) {
+    return null; // bukan JSON (misalnya halaman error Cloudflare), diperlakukan seperti tanpa isi
+  }
+}
+
+// Ubah error timeout dan jaringan mati menjadi pesan yang jelas; error lain diteruskan apa adanya
+function errorKoneksi(e, nama) {
+  if (e.name === 'AbortError') return new Error(`${nama} tidak merespons dalam 15 detik. Periksa koneksi internet lalu coba lagi.`);
+  if (e.message === 'Network request failed') return new Error(`Tidak bisa terhubung ke ${nama}. Periksa koneksi internet.`);
+  return e;
+}
+
+// ---------- LiterasiGizi (Kelompok Aiko) ----------
+// Semua endpoint /open memakai header X-API-Key dan dibatasi 60 request per menit per key.
+// Fungsi di bawah hanya dipanggil saat dibutuhkan (buka layar, mulai kuis, cek jawaban).
+const aiko = () => MITRA.find((x) => x.key === 'mitra2');
+
+// URL dan key sudah diisi di .env
+export function aikoSiap() {
+  const m = aiko();
+  return Boolean(m?.baseUrl && m?.apiKey);
+}
+
+function pesanErrorAiko(status, data) {
+  const pesanServer = data?.error?.message;
+  if (status === 401 || status === 403) return 'Akses ke LiterasiGizi ditolak. API key tidak valid atau belum diizinkan.';
+  if (status === 429) return 'Terlalu banyak permintaan ke LiterasiGizi. Tunggu satu menit lalu coba lagi.';
+  if (status === 400 || status === 404) return pesanServer || 'Permintaan ke LiterasiGizi tidak valid.';
+  if (status >= 500) return 'Layanan LiterasiGizi sedang tidak aktif. Coba lagi nanti.';
+  return pesanServer || `LiterasiGizi membalas dengan kesalahan (kode ${status}).`;
+}
+
+async function requestAiko(path, body) {
+  const m = aiko();
+  if (!aikoSiap()) throw new Error('URL atau API key LiterasiGizi belum diisi di file .env.');
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 15000);
+  const headers = { Accept: 'application/json', 'X-API-Key': m.apiKey };
+  if (body) headers['Content-Type'] = 'application/json';
+  try {
+    const res = await fetch(m.baseUrl + path, {
+      method: body ? 'POST' : 'GET',
+      headers,
+      body: body ? JSON.stringify(body) : undefined,
+      signal: controller.signal,
+    });
+    const data = await bacaJson(res);
+    if (res.ok && data !== null) return data;
+    throw new Error(pesanErrorAiko(res.status, data));
+  } catch (e) {
+    throw errorKoneksi(e, 'LiterasiGizi');
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+// Daftar topik kuis, berupa array teks
+export async function getTopikAiko() {
+  const data = await requestAiko('/open/topics');
+  return Array.isArray(data) ? data : [];
+}
+
+// Soal tanpa kunci: [{ id, text, options, difficulty, topic, image_url }]
+export async function getKuisAiko({ topic, grade, limit = 5 }) {
+  const params = [`limit=${q(limit)}`];
+  if (topic) params.push(`topic=${q(topic)}`);
+  if (grade) params.push(`grade=${q(grade)}`);
+  const data = await requestAiko(`/open/quizzes?${params.join('&')}`);
+  return Array.isArray(data) ? data : [];
+}
+
+// Cek satu jawaban. chosenIndex dimulai dari 0. Hasil: { isCorrect, correctIndex, explanation }
+export function cekJawabanAiko({ questionId, chosenIndex }) {
+  return requestAiko('/open/quizzes/check', { questionId, chosenIndex });
+}
 
 // ---------- CekJajan (Kelompok MandaBita) ----------
 // Endpoint publik tanpa login, dibatasi 60 request per menit per IP.
@@ -202,16 +247,6 @@ function pesanDetail(detail) {
   return '';
 }
 
-// Baca isi respons sebagai JSON; null kalau kosong atau bukan JSON
-async function bacaJson(res) {
-  const text = await res.text();
-  try {
-    return text ? JSON.parse(text) : null;
-  } catch (_) {
-    return null; // bukan JSON (misalnya halaman error Cloudflare), diperlakukan seperti tanpa isi
-  }
-}
-
 // Pesan untuk respons CekJajan yang tidak berhasil
 function pesanErrorCekJajan(status, data) {
   // Validasi CekJajan: 400 dengan { error: { message } } (sudah berbahasa Indonesia),
@@ -226,13 +261,6 @@ function pesanErrorCekJajan(status, data) {
     return 'Layanan CekJajan sedang tidak aktif. Coba lagi nanti.';
   }
   return `CekJajan membalas dengan kesalahan (kode ${status}).`;
-}
-
-// Ubah error timeout dan jaringan mati menjadi pesan yang jelas; error lain diteruskan apa adanya
-function errorKoneksiCekJajan(e) {
-  if (e.name === 'AbortError') return new Error('CekJajan tidak merespons dalam 15 detik. Periksa koneksi internet lalu coba lagi.');
-  if (e.message === 'Network request failed') return new Error('Tidak bisa terhubung ke CekJajan. Periksa koneksi internet.');
-  return e;
 }
 
 export async function cekJajanCepat({ takaranSaji, satuan, gula, natrium, lemak }) {
@@ -251,7 +279,7 @@ export async function cekJajanCepat({ takaranSaji, satuan, gula, natrium, lemak 
     if (res.ok && data) return data;
     throw new Error(pesanErrorCekJajan(res.status, data));
   } catch (e) {
-    throw errorKoneksiCekJajan(e);
+    throw errorKoneksi(e, 'CekJajan');
   } finally {
     clearTimeout(timer);
   }

@@ -1,5 +1,5 @@
 // Konfigurasi API kelompok lain yang dipanggil aplikasi.
-// Isi URL di file .env (EXPO_PUBLIC_MITRA1_URL, EXPO_PUBLIC_MITRA2_URL).
+// Isi URL di file .env (EXPO_PUBLIC_MITRA1_URL, EXPO_PUBLIC_MITRA2_URL, EXPO_PUBLIC_MITRA2_KEY).
 
 export const MITRA = [
   {
@@ -12,14 +12,13 @@ export const MITRA = [
     path: '/assessments/quick',
   },
   {
-    // Aiko: kode lengkap menyusul. Selama URL kosong atau /health gagal,
-    // layar menampilkan pesan bahwa layanan belum tersedia.
+    // LiterasiGizi: kuis gizi anak. Semua endpoint /open memakai header X-API-Key.
+    // URL dan key diisi di .env (EXPO_PUBLIC_MITRA2_URL, EXPO_PUBLIC_MITRA2_KEY), jangan ditulis di kode.
     key: 'mitra2',
-    nama: 'Aiko',
-    deskripsi: 'Layanan Aiko',
+    nama: 'LiterasiGizi (Kelompok Aiko)',
+    deskripsi: 'Kuis literasi gizi untuk anak sekolah dasar',
     baseUrl: process.env.EXPO_PUBLIC_MITRA2_URL || '',
-    path: '/items', // ganti sesuai endpoint GET dari kelompok mitra
-    fieldJudul: ['name', 'nama', 'title', 'judul'],
-    fieldKeterangan: ['description', 'deskripsi', 'summary', 'category', 'kategori'],
+    apiKey: process.env.EXPO_PUBLIC_MITRA2_KEY || '',
+    path: '/open',
   },
 ];

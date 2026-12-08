@@ -61,7 +61,7 @@ export function AkunScreen({ navigation }) {
 
         <Card style={{ padding: 8 }}>
           <Menu icon="baby" label="Data anak" onPress={() => navigation.navigate('Anakku')} />
-          <Menu icon="activity" label="Layanan Aiko" onPress={() => navigation.navigate('Mitra', { key: 'mitra2' })} />
+          <Menu icon="check" label="Kuis Gizi" onPress={() => navigation.navigate('KuisGizi')} />
           <Menu icon="info" label="Tentang JejakTumbuh" buka={tentang} onPress={() => setTentang((v) => !v)} />
           {tentang ? (
             <View style={{ paddingHorizontal: 8, paddingBottom: 8, paddingTop: 4 }}>

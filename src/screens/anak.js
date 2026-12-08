@@ -31,7 +31,7 @@ export function tglIndo(str) {
   return `${Number(d)} ${BULAN[Number(m) - 1]} ${y}`;
 }
 
-function bulanSejak(birth, sampai = new Date()) {
+export function bulanSejak(birth, sampai = new Date()) {
   const b = new Date(tgl(birth) + 'T00:00:00Z');
   return Math.floor((sampai.getTime() - b.getTime()) / 86400000 / 30.4375);
 }
@@ -361,6 +361,14 @@ export function AnakDetailScreen({ navigation, route }) {
                 </Pressable>
               </InfoBox>
             ) : null}
+            <Card onPress={() => navigation.navigate('KuisGizi', { child })} style={[s.row, { gap: 12 }]}>
+              <IconBox name="check" tone="green" size={44} iconSize={22} />
+              <View style={{ flex: 1 }}>
+                <Text style={s.h3}>Kuis Gizi</Text>
+                <Text style={s.muted}>Belajar gizi lewat 5 soal singkat</Text>
+              </View>
+              <Icon name="chevron-right" size={20} color={C.muted} />
+            </Card>
             {data.length ? <GrafikPertumbuhan items={data} nama={child.name} /> : null}
             <View style={[s.row, { justifyContent: 'space-between', marginBottom: 16 }]}>
               <Text style={s.h2}>Riwayat Pengukuran</Text>

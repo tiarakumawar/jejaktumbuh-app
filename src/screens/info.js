@@ -1,4 +1,4 @@
-// Layar Beranda, artikel, fasilitas kesehatan, dan data kelompok mitra
+// Layar Beranda, artikel, dan fasilitas kesehatan
 import React, { useCallback, useEffect, useState } from 'react';
 import { FlatList, Linking, Pressable, RefreshControl, ScrollView, Text, View } from 'react-native';
 import * as Api from '../services/ApiService';
@@ -104,6 +104,8 @@ export function BerandaScreen({ navigation }) {
       onPress: () => navigation.navigate('Artikel', { kategori: 'gigi' }) },
     { label: 'Jajanan', icon: 'scan', bg: NADA.orange.bg, fg: C.orange,
       onPress: () => navigation.navigate('CekJajan') },
+    { label: 'Kuis', icon: 'check', bg: NADA.green.bg, fg: C.green,
+      onPress: () => navigation.navigate('KuisGizi', { child: anak }) },
   ];
 
   return (
@@ -410,46 +412,6 @@ export function FasilitasDetailScreen({ navigation, route }) {
         ) : null}
         <Button title="Buka di Google Maps" variant="secondary" onPress={() => Linking.openURL(peta)} />
       </ScrollView>
-    </Screen>
-  );
-}
-
-// ---------- Data dari API kelompok lain ----------
-// Kalau URL belum diisi atau /health gagal, tampilkan pesan "belum tersedia" tanpa crash.
-async function muatMitra(key) {
-  if (!(await Api.cekMitraHidup(key))) return { tersedia: false, items: [] };
-  return { tersedia: true, items: await Api.getMitraData(key) };
-}
-
-export function MitraScreen({ navigation, route }) {
-  const key = route.params?.key;
-  const m = Api.MITRA.find((x) => x.key === key) || { nama: 'Layanan', deskripsi: '' };
-  const { data, error, refreshing, reload } = useLoad(() => muatMitra(key), [key]);
-  const tidakTersedia = data && !data.tersedia;
-  return (
-    <Screen>
-      <FlatList
-        contentContainerStyle={s.content}
-        data={data ? data.items : []}
-        keyExtractor={(x) => x.id}
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={reload} />}
-        ListHeaderComponent={(
-          <View style={{ marginBottom: 4 }}>
-            <AppBar title={m.nama} onBack={() => navigation.goBack()} />
-            {error ? <ErrorBox message={error} onRetry={reload} /> : null}
-            {!data && !error ? <Loading /> : null}
-          </View>
-        )}
-        ListEmptyComponent={tidakTersedia ? (
-          <Empty icon="info" text={`Layanan ${m.nama} belum tersedia, coba lagi nanti.`} action="Coba lagi" onAction={reload} />
-        ) : data ? <Empty text="Belum ada data dari layanan ini." /> : null}
-        renderItem={({ item }) => (
-          <Card>
-            <Text style={[s.h3, { fontSize: 14 }]}>{item.judul}</Text>
-            {item.keterangan ? <Text style={[s.muted, { marginTop: 2 }]}>{item.keterangan}</Text> : null}
-          </Card>
-        )}
-      />
     </Screen>
   );
 }
