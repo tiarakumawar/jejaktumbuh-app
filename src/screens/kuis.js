@@ -22,7 +22,19 @@ export function kelasDariUsia(child) {
   return Math.min(6, Math.max(1, usia - 6));
 }
 
-// "gizi_seimbang" -> "Gizi seimbang"
+// Urutan pilihan diacak di aplikasi karena di data LiterasiGizi jawaban benar sering berada di
+// pilihan pertama. "urutan" menyimpan indeks asli untuk setiap posisi tampilan, sehingga jawaban
+// yang dikirim ke API tetap memakai indeks asli.
+function acakPilihan(q) {
+  const urutan = (q.options || []).map((_, i) => i);
+  for (let i = urutan.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [urutan[i], urutan[j]] = [urutan[j], urutan[i]];
+  }
+  return { ...q, urutan, tampil: urutan.map((i) => q.options[i]) };
+}
+
+// "air-putih" -> "Air putih"
 function namaTopik(t) {
   const teks = String(t).replace(/[_-]+/g, ' ').trim();
   return teks ? teks[0].toUpperCase() + teks.slice(1) : '-';
@@ -133,7 +145,7 @@ function KartuSoal({ soal, nomor, total, dipilih, setDipilih, hasil, onCek, onLa
         <Text style={[s.h3, { lineHeight: 22 }]}>{soal.text}</Text>
       </Card>
 
-      {(soal.options || []).map((o, i) => (
+      {soal.tampil.map((o, i) => (
         <Pilihan key={`${soal.id}-${i}`} teks={o} i={i} dipilih={dipilih} hasil={hasil} onPilih={setDipilih} />
       ))}
 
@@ -217,7 +229,7 @@ export function KuisGiziScreen({ navigation, route }) {
         setError('Belum ada soal untuk topik dan kelas ini. Coba pilihan lain.');
         return;
       }
-      setSoal(daftar);
+      setSoal(daftar.map(acakPilihan));
       setIndeks(0);
       setDipilih(null);
       setHasil(null);
@@ -235,8 +247,10 @@ export function KuisGiziScreen({ navigation, route }) {
     setMemuat(true);
     setError('');
     try {
-      const r = await Api.cekJawabanAiko({ questionId: soal[indeks].id, chosenIndex: dipilih });
-      setHasil(r);
+      const q = soal[indeks];
+      const r = await Api.cekJawabanAiko({ questionId: q.id, chosenIndex: q.urutan[dipilih] });
+      // correctIndex dari API memakai indeks asli; ubah ke posisi tampilan
+      setHasil({ ...r, correctIndex: q.urutan.indexOf(r.correctIndex) });
       if (r.isCorrect) setSkor((x) => x + 1);
     } catch (e) {
       setError(e.message);
