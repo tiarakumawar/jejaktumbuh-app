@@ -15,7 +15,7 @@ export const MITRA = [
     // LiterasiGizi: kuis gizi anak. Semua endpoint /open memakai header X-API-Key.
     // URL dan key diisi di .env (EXPO_PUBLIC_MITRA2_URL, EXPO_PUBLIC_MITRA2_KEY), jangan ditulis di kode.
     key: 'mitra2',
-    nama: 'LiterasiGizi (Kelompok Aiko)',
+    nama: 'LiterasiGizi',
     deskripsi: 'Kuis literasi gizi untuk anak sekolah dasar',
     baseUrl: process.env.EXPO_PUBLIC_MITRA2_URL || '',
     apiKey: process.env.EXPO_PUBLIC_MITRA2_KEY || '',

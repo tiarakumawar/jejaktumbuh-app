@@ -7,8 +7,8 @@ import * as Api from '../services/ApiService';
 import { useAuth } from '../context/AuthContext';
 import { Icon } from '../components/icons';
 import {
-  AppBar, Avatar, Button, C, Card, Chip, Empty, ErrorBox, F, Field, IconBox, InfoBox, Loading, NADA,
-  Screen, nadaStatus, s,
+  AppBar, Avatar, Bubble, Bulatan, Button, C, Card, Chip, Dekor, Empty, ErrorBox, F, Field, IconBox, InfoBox, Loading,
+  Maskot, NADA, Screen, TombolIkon, nadaStatus, s,
 } from '../components/ui';
 
 // Batas yang sama dengan validasi di server (growth-service/pb_hooks/growth.js)
@@ -16,7 +16,7 @@ import {
 const BATAS = { BERAT_MIN: 1, BERAT_MAKS: 150, USIA_MAKS: 228 };
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
-const BULAN = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
+export const BULAN = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
 const hariIni = () => new Date().toISOString().slice(0, 10);
 export const tgl = (str) => (str || '').slice(0, 10);
 const angka = (v) => Number(String(v).replace(',', '.'));
@@ -40,6 +40,13 @@ export function usiaTeks(birth) {
   const bulan = bulanSejak(birth);
   if (bulan < 12) return `${bulan} bulan`;
   return `${Math.floor(bulan / 12)} tahun ${bulan % 12} bulan`;
+}
+
+// Usia ringkas untuk kartu anak, contoh "2 th 3 bln"
+export function usiaSingkat(birth) {
+  const bulan = bulanSejak(birth);
+  if (bulan < 12) return `${bulan} bln`;
+  return `${Math.floor(bulan / 12)} th ${bulan % 12} bln`;
 }
 
 const usiaBulanTeks = (bulan) => (bulan < 24 ? `${bulan} bulan` : `${Math.floor(bulan / 12)} tahun ${bulan % 12} bulan`);
@@ -92,6 +99,42 @@ function useFocusLoad(fn) {
   return { data, error, refreshing, reload: () => load(true) };
 }
 
+// Kartu hijau berisi ringkasan anak (dipakai di Beranda dan Profil Anak)
+export function KartuAnak({ child, m, ring, statKetiga, usia, pose = 'ukur', onPress }) {
+  return (
+    <Pressable onPress={onPress} disabled={!onPress} style={({ pressed }) => [{
+      backgroundColor: C.greenCard, borderRadius: 28, padding: 20, marginBottom: 20, overflow: 'hidden',
+    }, pressed && { opacity: 0.92 }]}>
+      <Bulatan size={180} style={{ right: -50, top: -40 }} />
+      <Bulatan size={120} opacity={0.1} style={{ right: -50, bottom: -70 }} />
+      <Maskot pose={pose} size={92} style={{ position: 'absolute', right: 10, top: 18 }} />
+      <Text style={{ fontFamily: F.judul, fontSize: 24, color: C.white, marginRight: 100 }} numberOfLines={1}>{child.name}</Text>
+      <Text style={{ fontFamily: F.regular, fontSize: 12, color: C.white, marginTop: 4 }}>
+        {jenisKelamin(child.sex)} · {usia || usiaSingkat(child.birth_date)}
+      </Text>
+      <View style={{ minHeight: 26, marginTop: 10, alignItems: 'flex-start' }}>
+        {ring ? (
+          <View style={[s.chip, { backgroundColor: C.white }]}>
+            <Text style={[s.chipText, { color: NADA[ring.tone].teks }]}>{ring.tone === 'green' ? '🌱 ' : ''}{ring.label}</Text>
+          </View>
+        ) : null}
+      </View>
+      <View style={{ flexDirection: 'row', gap: 8, marginTop: 10 }}>
+        {[
+          [m ? `${koma(m.weight_kg)} kg` : '-', 'Berat'],
+          [m ? `${koma(m.height_cm)} cm` : '-', 'Tinggi'],
+          statKetiga,
+        ].map(([nilai, label]) => (
+          <View key={label} style={{ flex: 1, height: 46, borderRadius: 16, paddingHorizontal: 12, justifyContent: 'center', backgroundColor: 'rgba(255,255,255,0.22)' }}>
+            <Text style={{ fontFamily: F.judulSemi, fontSize: 15, color: C.white }} numberOfLines={1}>{nilai}</Text>
+            <Text style={{ fontFamily: F.regular, fontSize: 10, color: C.white }}>{label}</Text>
+          </View>
+        ))}
+      </View>
+    </Pressable>
+  );
+}
+
 // ---------- Tab Anak ----------
 export function AnakkuScreen({ navigation }) {
   const { auth } = useAuth();
@@ -110,19 +153,16 @@ export function AnakkuScreen({ navigation }) {
         ListHeaderComponent={(
           <View style={[s.row, { justifyContent: 'space-between', marginBottom: 16 }]}>
             <Text style={s.h1}>Anak</Text>
-            <Pressable onPress={() => navigation.navigate('TambahAnak')} accessibilityLabel="Tambah profil anak"
-              style={({ pressed }) => [{ width: 40, height: 40, borderRadius: 12, backgroundColor: C.primary, alignItems: 'center', justifyContent: 'center' }, pressed && { opacity: 0.8 }]}>
-              <Icon name="plus" size={20} color={C.white} />
-            </Pressable>
+            <TombolIkon icon="plus" size={40} label="Tambah profil anak" onPress={() => navigation.navigate('TambahAnak')} />
           </View>
         )}
         ListEmptyComponent={(
-          <Empty icon="baby" text="Belum ada profil anak. Tambahkan dulu untuk mulai mencatat pertumbuhan."
+          <Empty pose="halo" text="Belum ada profil anak. Tambahkan dulu untuk mulai mencatat pertumbuhan."
             action="Tambah Profil Anak" onAction={() => navigation.navigate('TambahAnak')} />
         )}
         renderItem={({ item }) => (
           <Card onPress={() => navigation.navigate('AnakDetail', { child: item })} style={[s.row, { gap: 12 }]}>
-            <Avatar name={item.name} size={48} />
+            <Avatar name={item.name} size={48} tone={item.sex === 'L' ? 'blue' : 'red'} />
             <View style={{ flex: 1 }}>
               <Text style={s.h3}>{item.name}</Text>
               <Text style={s.muted}>{jenisKelamin(item.sex)} · {usiaTeks(item.birth_date)}</Text>
@@ -171,16 +211,17 @@ export function TambahAnakScreen({ navigation }) {
     }
   }
 
-  const PilihKelamin = ({ kode, label }) => {
+  const PilihKelamin = ({ kode, label, emoji }) => {
     const aktif = sex === kode;
+    const warna = kode === 'L' ? { bg: C.blueLight, garis: C.blue, teks: '#2563B8' } : { bg: C.dangerLight, garis: C.danger, teks: C.danger };
     return (
       <Pressable onPress={() => setSex(kode)} accessibilityRole="radio" accessibilityState={{ selected: aktif }}
         style={{
-          flex: 1, height: 52, borderRadius: 14, alignItems: 'center', justifyContent: 'center',
-          backgroundColor: aktif ? C.primaryLight : C.white, borderWidth: aktif ? 2 : 1,
-          borderColor: aktif ? C.primary : C.border,
+          flex: 1, height: 64, borderRadius: 22, flexDirection: 'row', gap: 8, alignItems: 'center', justifyContent: 'center',
+          backgroundColor: aktif ? warna.bg : C.white, borderWidth: 2, borderColor: aktif ? warna.garis : C.border,
         }}>
-        <Text style={{ fontFamily: aktif ? F.semibold : F.regular, fontSize: 15, color: aktif ? C.primary : C.muted }}>{label}</Text>
+        <Text style={{ fontSize: 16 }}>{emoji}</Text>
+        <Text style={{ fontFamily: F.judulSemi, fontSize: 16, color: aktif ? warna.teks : C.muted }}>{label}</Text>
       </Pressable>
     );
   };
@@ -189,20 +230,20 @@ export function TambahAnakScreen({ navigation }) {
     <Screen>
       <ScrollView contentContainerStyle={s.content} keyboardShouldPersistTaps="handled">
         <AppBar title="Tambah Profil Anak" onBack={() => navigation.goBack()} />
-        <View style={{ alignItems: 'center', marginBottom: 18 }}>
-          <IconBox name="baby" size={88} iconSize={38} radius={44} />
+        <View style={{ alignItems: 'center', marginBottom: 12 }}>
+          <Maskot pose="halo" size={104} />
         </View>
         <Field label="Nama anak" icon="user" value={name} onChangeText={setName} error={errors.name} placeholder="Nama anak" />
         <Field label="Tanggal lahir" icon="calendar" value={birthDate} onChangeText={setBirthDate} error={errors.birthDate}
           placeholder="TTTT-BB-HH, contoh 2018-03-14" keyboardType="numbers-and-punctuation" maxLength={10} />
         <Text style={s.label}>Jenis kelamin</Text>
         <View style={{ flexDirection: 'row', gap: 12 }}>
-          <PilihKelamin kode="L" label="Laki-laki" />
-          <PilihKelamin kode="P" label="Perempuan" />
+          <PilihKelamin kode="L" label="Laki-laki" emoji="👦" />
+          <PilihKelamin kode="P" label="Perempuan" emoji="👧" />
         </View>
         {errors.sex ? <Text style={s.error}>{errors.sex}</Text> : null}
         <InfoBox style={{ marginTop: 18 }}
-          text="JejakTumbuh mendukung anak usia 0 sampai 18 tahun. Status gizi dihitung otomatis dengan standar WHO dan Permenkes No. 2 Tahun 2020." />
+          text="JejakTumbuh untuk anak 0 sampai 18 tahun. Status gizi dihitung otomatis dengan standar WHO dan Permenkes No. 2 Tahun 2020." />
         {serverError ? <Text style={[s.error, { marginTop: 0, marginBottom: 12 }]}>{serverError}</Text> : null}
         <Button title="Simpan Profil" onPress={submit} loading={loading} />
       </ScrollView>
@@ -212,10 +253,11 @@ export function TambahAnakScreen({ navigation }) {
 
 // ---------- Grafik pertumbuhan ----------
 const METRIK = {
-  berat: { chip: 'BB', judul: 'Berat Badan', satuan: 'kg', ambil: (m) => m.weight_kg },
-  tinggi: { chip: 'TB', judul: 'Tinggi Badan', satuan: 'cm', ambil: (m) => m.height_cm },
-  imt: { chip: 'IMT', judul: 'IMT', satuan: 'kg/m²', ambil: (m) => (m.imt > 0 ? m.imt : null) },
+  berat: { chip: 'BB/U', judul: 'Berat Badan', satuan: 'kg', ambil: (m) => m.weight_kg },
+  tinggi: { chip: 'TB/U', judul: 'Tinggi Badan', satuan: 'cm', ambil: (m) => m.height_cm },
+  imt: { chip: 'IMT/U', judul: 'IMT', satuan: 'kg/m²', ambil: (m) => (m.imt > 0 ? m.imt : null) },
 };
+const WARNA_GARIS = '#F5A524';
 
 // Garis nilai pengukuran terhadap usia (bulan), dari terlama ke terbaru
 function GrafikPertumbuhan({ items, nama }) {
@@ -224,7 +266,7 @@ function GrafikPertumbuhan({ items, nama }) {
   const adaImt = items.some((m) => m.imt > 0);
   const mt = METRIK[metrik];
   const data = [...items].reverse().map((m) => ({ x: m.age_months, y: mt.ambil(m) })).filter((p) => p.y != null);
-  const T = 120;
+  const T = 130;
   const pad = 8;
 
   let isi = null;
@@ -243,10 +285,10 @@ function GrafikPertumbuhan({ items, nama }) {
     isi = (
       <Svg width={lebar} height={T}>
         <Line x1={0} y1={T - 1} x2={lebar} y2={T - 1} stroke={C.border} strokeWidth={1} />
-        <Path d={d} stroke={C.primary} strokeWidth={3} fill="none" strokeLinejoin="round" strokeLinecap="round" />
+        <Path d={d} stroke={WARNA_GARIS} strokeWidth={4} fill="none" strokeLinejoin="round" strokeLinecap="round" />
         {data.map((p, i) => (
-          <Circle key={i} cx={px(p.x)} cy={py(p.y)} r={i === data.length - 1 ? 6 : 4.5}
-            fill={i === data.length - 1 ? C.primary : C.white} stroke={C.primary} strokeWidth={2} />
+          <Circle key={i} cx={px(p.x)} cy={py(p.y)} r={i === data.length - 1 ? 7 : 5.5}
+            fill={i === data.length - 1 ? WARNA_GARIS : C.white} stroke={WARNA_GARIS} strokeWidth={2.5} />
         ))}
       </Svg>
     );
@@ -260,15 +302,19 @@ function GrafikPertumbuhan({ items, nama }) {
   }
 
   return (
-    <Card style={{ padding: 16 }}>
-      <View style={[s.row, { justifyContent: 'space-between', marginBottom: 10 }]}>
-        <Text style={s.h3}>Grafik {mt.judul}</Text>
+    <Card style={{ padding: 18 }}>
+      <View style={[s.row, { justifyContent: 'space-between', marginBottom: 12, gap: 8 }]}>
+        <Text style={[s.h3, { flex: 1 }]} numberOfLines={1}>Grafik {mt.judul}</Text>
         <View style={{ flexDirection: 'row', gap: 6 }}>
-          {Object.entries(METRIK).filter(([k]) => k !== 'imt' || adaImt).map(([k, v]) => (
-            <Pressable key={k} onPress={() => setMetrik(k)}>
-              <Chip label={v.chip} active={metrik === k} />
-            </Pressable>
-          ))}
+          {Object.entries(METRIK).filter(([k]) => k !== 'imt' || adaImt).map(([k, v]) => {
+            const aktif = metrik === k;
+            return (
+              <Pressable key={k} onPress={() => setMetrik(k)} accessibilityRole="button" accessibilityState={{ selected: aktif }}
+                style={{ paddingHorizontal: 10, height: 30, borderRadius: 15, justifyContent: 'center', backgroundColor: aktif ? C.primary : C.bg }}>
+                <Text style={{ fontFamily: F.semibold, fontSize: 11, color: aktif ? C.text : C.muted }}>{v.chip}</Text>
+              </Pressable>
+            );
+          })}
         </View>
       </View>
       <View onLayout={(e) => setLebar(Math.floor(e.nativeEvent.layout.width))}>{isi}</View>
@@ -281,7 +327,7 @@ function GrafikPertumbuhan({ items, nama }) {
       ) : null}
       {data.length >= 2 ? (
         <View style={[s.row, { gap: 6, marginTop: 10 }]}>
-          <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: C.primary }} />
+          <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: WARNA_GARIS }} />
           <Text style={s.small}>{mt.judul} {nama} ({mt.satuan})</Text>
         </View>
       ) : null}
@@ -329,30 +375,8 @@ export function AnakDetailScreen({ navigation, route }) {
         ListHeaderComponent={(
           <View>
             {back}
-            <Card style={{ padding: 16 }}>
-              <View style={[s.row, { gap: 12 }]}>
-                <Avatar name={child.name} size={56} />
-                <View style={{ flex: 1 }}>
-                  <Text style={s.h2}>{child.name}</Text>
-                  <Text style={s.muted}>{jenisKelamin(child.sex)} · {usiaTeks(child.birth_date)}</Text>
-                </View>
-                {ring ? <Chip label={ring.label} tone={ring.tone} style={{ alignSelf: 'center' }} /> : null}
-              </View>
-              <View style={{ flexDirection: 'row', gap: 10, marginTop: 14 }}>
-                <View style={s.stat}>
-                  <Text style={s.statValue}>{terbaru ? `${koma(terbaru.weight_kg)} kg` : '-'}</Text>
-                  <Text style={s.statLabel}>Berat</Text>
-                </View>
-                <View style={s.stat}>
-                  <Text style={s.statValue}>{terbaru ? `${koma(terbaru.height_cm)} cm` : '-'}</Text>
-                  <Text style={s.statLabel}>Tinggi</Text>
-                </View>
-                <View style={s.stat}>
-                  <Text style={s.statValue}>{data.length}</Text>
-                  <Text style={s.statLabel}>Pengukuran</Text>
-                </View>
-              </View>
-            </Card>
+            <KartuAnak child={child} m={terbaru} ring={ring} pose="senang" usia={usiaBulanTeks(bulanSejak(child.birth_date))}
+              statKetiga={[String(data.length), 'Pengukuran']} />
             {terbaru && terbaru.perlu_periksa ? (
               <InfoBox tone="orange" icon="alert"
                 text={`Hasil pengukuran terakhir ${child.name} ada yang di luar kategori normal. Periksakan ke posyandu, puskesmas, atau dokter.`}>
@@ -362,7 +386,7 @@ export function AnakDetailScreen({ navigation, route }) {
               </InfoBox>
             ) : null}
             <Card onPress={() => navigation.navigate('KuisGizi', { child })} style={[s.row, { gap: 12 }]}>
-              <IconBox name="check" tone="green" size={44} iconSize={22} />
+              <IconBox name="check" tone="yellow" size={44} iconSize={22} radius={14} />
               <View style={{ flex: 1 }}>
                 <Text style={s.h3}>Kuis Gizi</Text>
                 <Text style={s.muted}>Belajar gizi lewat 5 soal singkat</Text>
@@ -370,25 +394,22 @@ export function AnakDetailScreen({ navigation, route }) {
               <Icon name="chevron-right" size={20} color={C.muted} />
             </Card>
             {data.length ? <GrafikPertumbuhan items={data} nama={child.name} /> : null}
-            <View style={[s.row, { justifyContent: 'space-between', marginBottom: 16 }]}>
+            <View style={[s.row, { justifyContent: 'space-between', marginBottom: 14, marginTop: 6 }]}>
               <Text style={s.h2}>Riwayat Pengukuran</Text>
-              <Pressable onPress={tambah} accessibilityLabel="Tambah pengukuran"
-                style={({ pressed }) => [{ width: 32, height: 32, borderRadius: 10, backgroundColor: C.primary, alignItems: 'center', justifyContent: 'center' }, pressed && { opacity: 0.8 }]}>
-                <Icon name="plus" size={18} color={C.white} />
-              </Pressable>
+              <TombolIkon icon="plus" label="Tambah pengukuran" onPress={tambah} />
             </View>
           </View>
         )}
-        ListEmptyComponent={<Empty icon="ruler" text="Belum ada data pengukuran." action="Catat Pengukuran" onAction={tambah} />}
+        ListEmptyComponent={<Empty pose="ukur" text="Belum ada data pengukuran." action="Catat Pengukuran" onAction={tambah} />}
         ListFooterComponent={<Button title="Hapus Profil Anak" variant="danger" onPress={hapus} style={{ marginTop: 8 }} />}
         renderItem={({ item }) => {
           const r = ringkasanStatus(item);
           return (
-            <Card onPress={() => navigation.navigate('HasilPengukuran', { child, measurement: item })} style={[s.row, { gap: 12 }]}>
-              <IconBox name="calendar" />
+            <Card onPress={() => navigation.navigate('HasilPengukuran', { child, measurement: item })} style={[s.row, { gap: 14, padding: 12 }]}>
+              <IconBox name="calendar" tone="orange" size={48} iconSize={22} radius={16} />
               <View style={{ flex: 1 }}>
-                <Text style={[s.h3, { fontSize: 14 }]}>{tglIndo(item.measured_at)}</Text>
-                <Text style={s.muted}>{koma(item.weight_kg)} kg · {koma(item.height_cm)} cm · {item.age_months} bln</Text>
+                <Text style={s.h3}>{tglIndo(item.measured_at)}</Text>
+                <Text style={[s.muted, { marginTop: 2 }]}>{koma(item.weight_kg)} kg · {koma(item.height_cm)} cm · {item.age_months} bln</Text>
               </View>
               {r ? <Chip label={r.label} tone={r.tone} style={{ alignSelf: 'center' }} /> : null}
             </Card>
@@ -402,10 +423,12 @@ export function AnakDetailScreen({ navigation, route }) {
 // ---------- Catat pengukuran ----------
 export function TambahPengukuranScreen({ navigation, route }) {
   const { auth } = useAuth();
-  const { child } = route.params;
-  const [measuredAt, setMeasuredAt] = useState(hariIni());
-  const [weight, setWeight] = useState('');
-  const [height, setHeight] = useState('');
+  // Kalau ada "measurement", layar ini dipakai untuk mengubah pengukuran yang sudah ada
+  const { child, measurement: lama } = route.params;
+  const ubah = Boolean(lama);
+  const [measuredAt, setMeasuredAt] = useState(ubah ? tgl(lama.measured_at) : hariIni());
+  const [weight, setWeight] = useState(ubah ? koma(lama.weight_kg) : '');
+  const [height, setHeight] = useState(ubah ? koma(lama.height_cm) : '');
   const [errors, setErrors] = useState({});
   const [serverError, setServerError] = useState('');
   const [loading, setLoading] = useState(false);
@@ -434,9 +457,10 @@ export function TambahPengukuranScreen({ navigation, route }) {
     if (!validate()) return;
     setLoading(true);
     try {
-      const hasil = await Api.createMeasurement(auth.token, {
-        childId: child.id, measuredAt, weightKg: angka(weight), heightCm: angka(height),
-      });
+      const isi = { measuredAt, weightKg: angka(weight), heightCm: angka(height) };
+      const hasil = ubah
+        ? await Api.updateMeasurement(auth.token, lama.id, isi)
+        : await Api.createMeasurement(auth.token, { childId: child.id, ...isi });
       navigation.replace('HasilPengukuran', { child, measurement: hasil });
     } catch (e) {
       // Pesan dari server ditampilkan apa adanya
@@ -448,17 +472,17 @@ export function TambahPengukuranScreen({ navigation, route }) {
 
   const Poin = ({ teks }) => (
     <View style={[s.row, { gap: 10, marginTop: 10 }]}>
-      <Icon name="check" size={18} color={C.green} />
-      <Text style={[s.muted, { flex: 1 }]}>{teks}</Text>
+      <Icon name="check" size={20} color={C.green} />
+      <Text style={[s.muted, { flex: 1, fontSize: 13 }]}>{teks}</Text>
     </View>
   );
 
   return (
     <Screen>
       <ScrollView contentContainerStyle={s.content} keyboardShouldPersistTaps="handled">
-        <AppBar title="Catat Pengukuran" onBack={() => navigation.goBack()} />
-        <Card style={[s.row, { gap: 12, marginBottom: 18 }]}>
-          <Avatar name={child.name} size={44} />
+        <AppBar title={ubah ? 'Ubah Pengukuran' : 'Catat Pengukuran'} onBack={() => navigation.goBack()} />
+        <Card style={[s.row, { gap: 12, marginBottom: 20, padding: 12 }]}>
+          <Avatar name={child.name} size={44} tone="green" />
           <View style={{ flex: 1 }}>
             <Text style={s.h3}>{child.name}</Text>
             <Text style={s.muted}>{jenisKelamin(child.sex)} · {usiaBulanTeks(bulan)}</Text>
@@ -467,22 +491,26 @@ export function TambahPengukuranScreen({ navigation, route }) {
         <Field label="Tanggal pengukuran" icon="calendar" value={measuredAt} onChangeText={setMeasuredAt}
           error={errors.measuredAt} placeholder="TTTT-BB-HH" keyboardType="numbers-and-punctuation" maxLength={10} />
         <View style={{ flexDirection: 'row', gap: 12 }}>
-          <Field style={{ flex: 1 }} label="Berat badan (kg)" icon="activity" value={weight} onChangeText={setWeight}
+          <Field style={{ flex: 1 }} label="Berat badan (kg)" icon="scale" value={weight} onChangeText={setWeight}
             error={errors.weight} placeholder="contoh 11,2" keyboardType="decimal-pad" />
           <Field style={{ flex: 1 }} label={bayi ? 'Panjang badan (cm)' : 'Tinggi badan (cm)'} icon="ruler" value={height}
             onChangeText={setHeight} error={errors.height} placeholder="contoh 86" keyboardType="decimal-pad" />
         </View>
         {bayi ? (
-          <InfoBox tone="orange" text="Untuk anak di bawah 2 tahun, ukur panjang badan dengan posisi berbaring." />
+          <InfoBox text="Untuk anak di bawah 2 tahun, ukur panjang badan dengan posisi berbaring." />
         ) : null}
-        <Card style={{ padding: 16, marginBottom: 18 }}>
-          <Text style={[s.h3, { fontSize: 14 }]}>Yang dihitung otomatis</Text>
+        <Card style={{ padding: 18, marginBottom: 12 }}>
+          <Text style={s.h3}>Yang dihitung otomatis</Text>
           <Poin teks="Usia saat pengukuran (bulan)" />
           <Poin teks="Z-score BB/U dan TB/U (anak 0-5 tahun)" />
           <Poin teks="IMT dan status IMT/U, serta TB/U (anak di atas 5 sampai 18 tahun)" />
         </Card>
+        <View style={[s.row, { justifyContent: 'flex-end', gap: 6, marginBottom: 18 }]}>
+          <Bubble text="Aku bantu hitung! ✨" />
+          <Maskot pose="berpikir" size={64} />
+        </View>
         {serverError ? <Text style={[s.error, { marginTop: 0, marginBottom: 12 }]}>{serverError}</Text> : null}
-        <Button title="Hitung Status Gizi" onPress={submit} loading={loading} />
+        <Button title={ubah ? 'Simpan Perubahan' : 'Hitung Status Gizi'} onPress={submit} loading={loading} />
         <Text style={[s.small, { textAlign: 'center', marginTop: 14 }]}>
           Dihitung dengan standar WHO dan Permenkes No. 2 Tahun 2020.
         </Text>
@@ -492,19 +520,22 @@ export function TambahPengukuranScreen({ navigation, route }) {
 }
 
 // ---------- Hasil pengukuran ----------
+// Warna bilah indikator (frame 07 Hasil Pengukuran)
+const BILAH = { merah: '#FF7B6E', oranye: '#FFC08A', hijau: '#7BD6A1', kuning: '#FFD470' };
+
 // Kategori Permenkes 2/2020. Rentang z dipakai untuk posisi penanda di bilah warna.
 const SKALA = {
   bb_u: {
     judul: 'Berat badan menurut umur', kode: 'BB/U',
-    seg: [[-Infinity, -3, 'Sangat kurang', 'red'], [-3, -2, 'Kurang', 'orange'], [-2, 1, 'Normal', 'green', 2], [1, Infinity, 'Risiko lebih', 'orange']],
+    seg: [[-Infinity, -3, 'Sgt kurang', 'merah'], [-3, -2, 'Kurang', 'oranye'], [-2, 1, 'Normal', 'hijau', 2], [1, Infinity, 'Risiko lebih', 'kuning']],
   },
   tb_u: {
     judul: 'Tinggi badan menurut umur', kode: 'TB/U',
-    seg: [[-Infinity, -3, 'Sangat pendek', 'red'], [-3, -2, 'Pendek', 'orange'], [-2, 3, 'Normal', 'green', 2], [3, Infinity, 'Tinggi', 'orange']],
+    seg: [[-Infinity, -3, 'Sgt pendek', 'merah'], [-3, -2, 'Pendek', 'oranye'], [-2, 3, 'Normal', 'hijau', 2], [3, Infinity, 'Tinggi', 'kuning']],
   },
   imt_u: {
     judul: 'IMT menurut umur', kode: 'IMT/U',
-    seg: [[-Infinity, -3, 'Gizi buruk', 'red'], [-3, -2, 'Kurang', 'orange'], [-2, 1, 'Baik', 'green', 2], [1, 2, 'Lebih', 'orange'], [2, Infinity, 'Obesitas', 'red']],
+    seg: [[-Infinity, -3, 'Gizi buruk', 'merah'], [-3, -2, 'Kurang', 'oranye'], [-2, 1, 'Baik', 'hijau', 2], [1, 2, 'Lebih', 'kuning'], [2, Infinity, 'Obesitas', 'merah']],
   },
 };
 
@@ -533,24 +564,24 @@ function KartuIndikator({ jenis, z, status }) {
   const ada = z !== null && z !== undefined && status;
   const pos = ada ? posisiZ(z, sk.seg) : null;
   return (
-    <Card style={{ padding: 16 }}>
+    <Card style={{ padding: 18 }}>
       <View style={[s.row, { justifyContent: 'space-between', gap: 8 }]}>
         <View style={{ flex: 1 }}>
-          <Text style={[s.h3, { fontSize: 14 }]}>{sk.judul}</Text>
+          <Text style={s.h3}>{sk.judul}</Text>
           <Text style={s.muted}>{sk.kode} · z-score {ada ? koma(z, 2) : '-'}</Text>
         </View>
         {ada ? <Chip label={kapital(status)} tone={nadaStatus(status)} /> : null}
       </View>
       {ada ? (
         <>
-          <View style={{ height: 16, justifyContent: 'center', marginTop: 12 }}>
+          <View style={{ height: 20, justifyContent: 'center', marginTop: 12 }}>
             <View style={{ flexDirection: 'row', gap: 4 }}>
               {sk.seg.map((x, i) => (
-                <View key={i} style={{ flex: x[4] || 1, height: 8, borderRadius: 4, backgroundColor: NADA[x[3]].fg }} />
+                <View key={i} style={{ flex: x[4] || 1, height: 10, borderRadius: 5, backgroundColor: BILAH[x[3]] }} />
               ))}
             </View>
             <View style={{
-              position: 'absolute', left: `${pos * 100}%`, marginLeft: -8, width: 16, height: 16, borderRadius: 8,
+              position: 'absolute', left: `${pos * 100}%`, marginLeft: -10, width: 20, height: 20, borderRadius: 10,
               backgroundColor: C.white, borderWidth: 3, borderColor: C.text,
             }} />
           </View>
@@ -568,39 +599,79 @@ function KartuIndikator({ jenis, z, status }) {
 }
 
 export function HasilPengukuranScreen({ navigation, route }) {
+  const { auth } = useAuth();
   const { child, measurement: m } = route.params;
   const remaja = m.kelompok_usia === 'anak_remaja';
   const periksa = !!m.perlu_periksa;
+  const namaDepan = String(child.name || '').split(/\s+/)[0];
+  const [menghapus, setMenghapus] = useState(false);
+
+  // Form ubah menggantikan layar ini, jadi setelah disimpan riwayat tidak menumpuk
+  const ubah = () => navigation.replace('TambahPengukuran', { child, measurement: m });
+
+  function hapus() {
+    Alert.alert('Hapus pengukuran?', `Pengukuran ${tglIndo(m.measured_at)} (${koma(m.weight_kg)} kg, ${koma(m.height_cm)} cm) akan dihapus.`, [
+      { text: 'Batal', style: 'cancel' },
+      {
+        text: 'Hapus', style: 'destructive',
+        onPress: async () => {
+          setMenghapus(true);
+          try {
+            await Api.deleteMeasurement(auth.token, m.id);
+            navigation.goBack();
+          } catch (e) {
+            setMenghapus(false);
+            Alert.alert('Gagal menghapus', e.message);
+          }
+        },
+      },
+    ]);
+  }
 
   return (
     <Screen>
       <ScrollView contentContainerStyle={s.content}>
         <AppBar title="Hasil Pengukuran" onBack={() => navigation.goBack()} />
-        <Card style={{ alignItems: 'center', paddingVertical: 20, paddingHorizontal: 20 }}>
-          <IconBox name={periksa ? 'alert' : 'check'} tone={periksa ? 'orange' : 'green'} size={64} iconSize={32} radius={32} />
-          <Text style={[s.h2, { textAlign: 'center', marginTop: 10 }]}>
-            {periksa ? `${child.name} perlu diperiksa` : `Pertumbuhan ${child.name} sesuai standar`}
+        <View style={{
+          backgroundColor: periksa ? C.orangeLight : C.primaryLight, borderRadius: 28, paddingVertical: 20, paddingHorizontal: 20,
+          alignItems: 'center', marginBottom: 16, overflow: 'hidden',
+        }}>
+          {periksa ? null : (
+            <>
+              <Dekor nama="bintang-oranye" width={18} height={18} style={{ left: 88, top: 40 }} />
+              <Dekor nama="bintang-pink" width={14} height={14} style={{ right: 80, top: 70 }} />
+              <Dekor nama="bintang-hijau" width={12} height={12} style={{ right: 40, top: 30 }} />
+              <View style={{ position: 'absolute', left: 36, top: 22, width: 10, height: 5, borderRadius: 3, backgroundColor: '#FF9AA8', transform: [{ rotate: '20deg' }] }} />
+              <View style={{ position: 'absolute', right: 40, top: 16, width: 10, height: 5, borderRadius: 3, backgroundColor: '#FF7B6E', transform: [{ rotate: '-30deg' }] }} />
+              <View style={{ position: 'absolute', left: 40, top: 92, width: 10, height: 5, borderRadius: 3, backgroundColor: '#7EDBA4', transform: [{ rotate: '10deg' }] }} />
+              <View style={{ position: 'absolute', right: 52, top: 150, width: 10, height: 5, borderRadius: 3, backgroundColor: '#FFB938', transform: [{ rotate: '-15deg' }] }} />
+              <View style={{ position: 'absolute', left: 62, top: 150, width: 10, height: 5, borderRadius: 3, backgroundColor: '#3B82E0', transform: [{ rotate: '-40deg' }] }} />
+            </>
+          )}
+          <Maskot pose={periksa ? 'sedih' : 'senang'} size={100} />
+          <Text style={{ fontFamily: F.judul, fontSize: 20, lineHeight: 26, color: C.text, textAlign: 'center', marginTop: 8 }}>
+            {periksa ? `${namaDepan} perlu diperiksa` : `Yeay! ${namaDepan} tumbuh sesuai standar 🎉`}
           </Text>
-          <Text style={[s.muted, { textAlign: 'center', marginTop: 8 }]}>
+          <Text style={[s.muted, { textAlign: 'center', marginTop: 6 }]}>
             Diukur {tglIndo(m.measured_at)} · usia {usiaBulanTeks(m.age_months)}
           </Text>
-          <View style={{ flexDirection: 'row', gap: 10, marginTop: 14, alignSelf: 'stretch' }}>
-            <View style={s.stat}>
+          <View style={{ flexDirection: 'row', gap: 8, marginTop: 14, alignSelf: 'stretch' }}>
+            <View style={[s.stat, { backgroundColor: C.white }]}>
               <Text style={s.statValue}>{koma(m.weight_kg)} kg</Text>
               <Text style={s.statLabel}>Berat</Text>
             </View>
-            <View style={s.stat}>
+            <View style={[s.stat, { backgroundColor: C.white }]}>
               <Text style={s.statValue}>{koma(m.height_cm)} cm</Text>
               <Text style={s.statLabel}>Tinggi</Text>
             </View>
             {remaja ? (
-              <View style={s.stat}>
+              <View style={[s.stat, { backgroundColor: C.white }]}>
                 <Text style={s.statValue}>{m.imt > 0 ? koma(m.imt, 1) : '-'}</Text>
                 <Text style={s.statLabel}>IMT (kg/m²)</Text>
               </View>
             ) : null}
           </View>
-        </Card>
+        </View>
         {indikatorUntuk(m).map((k) => (
           <KartuIndikator key={k} jenis={k} z={m[`z_${k}`]} status={m[`status_${k}`]} />
         ))}
@@ -608,11 +679,17 @@ export function HasilPengukuranScreen({ navigation, route }) {
           <InfoBox tone="orange" icon="alert"
             text="Ada indikator di luar kategori normal. Periksakan anak ke posyandu, puskesmas, atau dokter untuk penilaian lebih lanjut." />
         ) : (
-          <InfoBox text="Lanjutkan pengukuran secara rutin di posyandu atau puskesmas supaya grafik pertumbuhan tetap terpantau." />
+          <InfoBox tone="blue" text="Ukur lagi bulan depan di posyandu atau puskesmas, supaya grafiknya tetap terpantau." />
         )}
         <Button title="Kembali ke Profil Anak" onPress={() => navigation.goBack()} />
-        <Button title="Cari Fasilitas Kesehatan" variant="secondary" style={{ marginTop: 14 }}
+        <Button title="Cari Fasilitas Kesehatan" variant="secondary" style={{ marginTop: 12 }}
           onPress={() => navigation.navigate('Tabs', { screen: 'Layanan', params: { jenis: 'puskesmas' } })} />
+
+        <Text style={[s.muted, { textAlign: 'center', marginTop: 24, marginBottom: 10 }]}>Salah input?</Text>
+        <View style={{ flexDirection: 'row', gap: 12 }}>
+          <Button title="Ubah" variant="secondary" onPress={ubah} disabled={menghapus} style={{ flex: 1 }} />
+          <Button title="Hapus" variant="danger" onPress={hapus} loading={menghapus} style={{ flex: 1 }} />
+        </View>
       </ScrollView>
     </Screen>
   );

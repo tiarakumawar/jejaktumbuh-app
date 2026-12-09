@@ -10,6 +10,7 @@ import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-cont
 import {
   useFonts, Poppins_400Regular, Poppins_500Medium, Poppins_600SemiBold, Poppins_700Bold,
 } from '@expo-google-fonts/poppins';
+import { Fredoka_600SemiBold, Fredoka_700Bold } from '@expo-google-fonts/fredoka';
 import { AuthProvider, useAuth } from './src/context/AuthContext';
 import { LoginScreen, RegisterScreen } from './src/screens/auth';
 import { CekJajanScreen } from './src/screens/jajan';
@@ -27,20 +28,22 @@ import { C, F, Loading, s } from './src/components/ui';
 const Stack = createNativeStackNavigator();
 const Tab = createBottomTabNavigator();
 
+// Warna ikon tab yang tidak aktif mengikuti desain Bottom Nav v2
 const TAB = {
-  Beranda: { label: 'Beranda', icon: 'home' },
-  Anakku: { label: 'Anak', icon: 'baby' },
-  Layanan: { label: 'Fasilitas', icon: 'map-pin' },
-  Akun: { label: 'Profil', icon: 'user' },
+  Beranda: { label: 'Beranda', icon: 'home', warna: C.blue },
+  Anakku: { label: 'Anak', icon: 'baby', warna: C.green },
+  Layanan: { label: 'Fasilitas', icon: 'map-pin', warna: C.blue },
+  Akun: { label: 'Profil', icon: 'user', warna: C.danger },
 };
 
-// Bottom nav melayang: tab aktif berupa pil biru berisi ikon + label
+// Bottom nav melayang: tab aktif berupa pil kuning berisi ikon + label,
+// tab lain berupa lingkaran krem berisi ikon berwarna
 function TabBar({ state, navigation }) {
   const insets = useSafeAreaInsets();
   return (
     <View style={[{
-      position: 'absolute', left: 20, right: 20, bottom: Math.max(insets.bottom, 12) + 8,
-      height: 72, borderRadius: 36, backgroundColor: C.white, paddingHorizontal: 10,
+      position: 'absolute', left: 20, right: 20, bottom: Math.max(insets.bottom, 12) + 12,
+      height: 68, borderRadius: 34, backgroundColor: C.white, paddingHorizontal: 12,
       flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
     }, s.shadowCard]}>
       {state.routes.map((route, i) => {
@@ -57,13 +60,13 @@ function TabBar({ state, navigation }) {
               if (!fokus && !e.defaultPrevented) navigation.navigate(route.name, route.params);
             }}
             style={{
-              flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 12,
-              paddingHorizontal: fokus ? 18 : 14, borderRadius: 999,
-              backgroundColor: fokus ? C.primary : 'transparent',
+              flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, height: 44,
+              minWidth: 44, paddingHorizontal: fokus ? 16 : 0, borderRadius: 22,
+              backgroundColor: fokus ? C.primary : C.bg,
             }}
           >
-            <Icon name={t.icon} size={22} color={fokus ? C.white : C.muted} />
-            {fokus ? <Text style={{ fontFamily: F.semibold, fontSize: 13, color: C.white }}>{t.label}</Text> : null}
+            <Icon name={t.icon} size={22} color={fokus ? C.text : t.warna} />
+            {fokus ? <Text style={{ fontFamily: F.judulSemi, fontSize: 14, color: C.text }}>{t.label}</Text> : null}
           </Pressable>
         );
       })}
@@ -111,7 +114,9 @@ function Root() {
 }
 
 export default function App() {
-  const [fontSiap] = useFonts({ Poppins_400Regular, Poppins_500Medium, Poppins_600SemiBold, Poppins_700Bold });
+  const [fontSiap] = useFonts({
+    Poppins_400Regular, Poppins_500Medium, Poppins_600SemiBold, Poppins_700Bold, Fredoka_600SemiBold, Fredoka_700Bold,
+  });
   return (
     <SafeAreaProvider>
       <AuthProvider>

@@ -3,13 +3,13 @@
 import React, { useState } from 'react';
 import { KeyboardAvoidingView, Platform, Pressable, ScrollView, Text, View } from 'react-native';
 import * as Api from '../services/ApiService';
-import { AppBar, Button, C, Card, ErrorBox, F, Field, NADA, Screen, s } from '../components/ui';
+import { AppBar, Bubble, Button, C, Card, ErrorBox, F, Field, Maskot, NADA, Screen, s } from '../components/ui';
 import { koma } from './anak';
 
 // Warna dari field "warna" di respons CekJajan
 function nadaWarna(warna) {
   const w = String(warna || '').toLowerCase();
-  if (w.startsWith('#')) return { bg: `${w}1A`, fg: w };
+  if (w.startsWith('#')) return { bg: `${w}1A`, fg: w, teks: w };
   if (w.includes('merah')) return NADA.red;
   if (w.includes('kuning') || w.includes('oranye')) return NADA.orange;
   if (w.includes('hijau')) return NADA.green;
@@ -35,16 +35,28 @@ function validasi(f) {
   return err;
 }
 
-function Lencana({ label, warna, besar }) {
+function Lencana({ label, warna }) {
   const n = nadaWarna(warna);
   return (
-    <View style={[s.chip, { backgroundColor: n.bg }, besar && { paddingHorizontal: 14, paddingVertical: 8 }]}>
-      <Text style={[s.chipText, { color: n.fg }, besar && { fontSize: 15, fontFamily: F.semibold }]}>{label || '-'}</Text>
+    <View style={[s.chip, { backgroundColor: n.bg, alignSelf: 'center' }]}>
+      <Text style={[s.chipText, { color: n.teks }]}>{label || '-'}</Text>
     </View>
   );
 }
 
 const NAMA_ZAT = { gula: 'Gula', garam: 'Garam', lemak: 'Lemak' };
+
+// Kotak berwarna per zat: jumlah per sajian dan penanda dari CekJajan
+function KotakZat({ nama, nilai, penanda }) {
+  const n = nadaWarna(penanda?.warna);
+  return (
+    <View style={{ flex: 1, borderRadius: 18, backgroundColor: n.bg, paddingVertical: 12, alignItems: 'center', gap: 2 }}>
+      <Text style={{ fontFamily: F.judul, fontSize: 18, color: n.teks }}>{koma(nilai)} g</Text>
+      <Text style={{ fontFamily: F.regular, fontSize: 11, color: n.teks }}>{nama}</Text>
+      {penanda?.label ? <Text style={{ fontFamily: F.semibold, fontSize: 10, color: n.teks }}>{penanda.label}</Text> : null}
+    </View>
+  );
+}
 
 function Hasil({ data }) {
   const p = data.penanda || {};
@@ -52,36 +64,32 @@ function Hasil({ data }) {
   const zat = data.penanda_zat || {};
   const ggl = data.ggl_per_sajian || {};
   return (
-    <Card style={[s.shadowCard, { padding: 16 }]}>
-      <Text style={[s.h3, { marginBottom: 14 }]}>Hasil penilaian</Text>
+    <Card style={{ padding: 18, borderRadius: 28 }}>
+      <View style={[s.row, { justifyContent: 'space-between', marginBottom: 14 }]}>
+        <Text style={s.h3}>Hasil penilaian</Text>
+        <Lencana label={p.label} warna={p.warna} />
+      </View>
 
-      <View style={[s.row, { gap: 14, marginBottom: 16 }]}>
-        <View style={{ width: 64, height: 64, borderRadius: 20, backgroundColor: n.fg, alignItems: 'center', justifyContent: 'center' }}>
-          <Text style={{ fontFamily: F.bold, fontSize: 30, color: C.white }}>{data.nutri_level || '-'}</Text>
+      <View style={[s.row, { gap: 14, marginBottom: 14 }]}>
+        <View style={{ width: 56, height: 56, borderRadius: 18, backgroundColor: n.fg, alignItems: 'center', justifyContent: 'center' }}>
+          <Text style={{ fontFamily: F.judul, fontSize: 28, color: C.white }}>{data.nutri_level || '-'}</Text>
         </View>
         <View style={{ flex: 1 }}>
           <Text style={s.small}>Nutri-level</Text>
-          <Text style={{ fontFamily: F.bold, fontSize: 22, color: n.fg }}>{p.label || '-'}</Text>
+          <Text style={{ fontFamily: F.judul, fontSize: 20, color: n.teks }}>{p.label || '-'}</Text>
         </View>
       </View>
 
-      {Object.keys(NAMA_ZAT).map((k) => (zat[k] ? (
-        <View key={k} style={[s.row, { justifyContent: 'space-between', paddingVertical: 8, borderTopWidth: 1, borderColor: C.border }]}>
-          <Text style={[s.body, { fontFamily: F.medium }]}>{NAMA_ZAT[k]}</Text>
-          <Lencana label={zat[k].label} warna={zat[k].warna} />
-        </View>
-      ) : null))}
-
-      <Text style={[s.label, { marginTop: 12 }]}>Kandungan per sajian</Text>
-      <View style={[s.row, { gap: 8 }]}>
-        <View style={s.stat}><Text style={s.statValue}>{koma(ggl.gula_g)} g</Text><Text style={s.statLabel}>Gula</Text></View>
-        <View style={s.stat}><Text style={s.statValue}>{koma(ggl.garam_g)} g</Text><Text style={s.statLabel}>Garam</Text></View>
-        <View style={s.stat}><Text style={s.statValue}>{koma(ggl.lemak_g)} g</Text><Text style={s.statLabel}>Lemak</Text></View>
+      <Text style={[s.label, { marginLeft: 0 }]}>Kandungan per sajian</Text>
+      <View style={[s.row, { gap: 8, alignItems: 'stretch' }]}>
+        {Object.keys(NAMA_ZAT).map((k) => (
+          <KotakZat key={k} nama={NAMA_ZAT[k]} nilai={ggl[`${k}_g`]} penanda={zat[k]} />
+        ))}
       </View>
 
-      {data.ringkasan ? <Text style={[s.body, { marginTop: 14, lineHeight: 20 }]}>{data.ringkasan}</Text> : null}
+      {data.ringkasan ? <Text style={[s.muted, { marginTop: 14, fontSize: 13, lineHeight: 20 }]}>{data.ringkasan}</Text> : null}
       {data.disclaimer ? (
-        <Text style={[s.small, { marginTop: 12, lineHeight: 16, fontStyle: 'italic' }]}>{data.disclaimer}</Text>
+        <Text style={[s.small, { marginTop: 10, lineHeight: 16, fontStyle: 'italic' }]}>{data.disclaimer}</Text>
       ) : null}
     </Card>
   );
@@ -132,9 +140,9 @@ export function CekJajanScreen({ navigation }) {
   const pilihSatuan = (
     <View style={[s.row, { gap: 4 }]}>
       {['g', 'ml'].map((v) => (
-        <Pressable key={v} onPress={() => gantiSatuan(v)}
-          style={{ paddingHorizontal: 10, paddingVertical: 4, borderRadius: 999, backgroundColor: satuan === v ? C.primary : C.bg }}>
-          <Text style={{ fontFamily: F.medium, fontSize: 12, color: satuan === v ? C.white : C.muted }}>{v}</Text>
+        <Pressable key={v} onPress={() => gantiSatuan(v)} hitSlop={4}
+          style={{ paddingHorizontal: 10, paddingVertical: 2, borderRadius: 999, backgroundColor: satuan === v ? C.primary : C.white }}>
+          <Text style={{ fontFamily: F.semibold, fontSize: 11, color: satuan === v ? C.text : C.muted }}>{v}</Text>
         </Pressable>
       ))}
     </View>
@@ -146,24 +154,38 @@ export function CekJajanScreen({ navigation }) {
         <ScrollView contentContainerStyle={[s.content, { paddingBottom: 40 }]} keyboardShouldPersistTaps="handled">
           <AppBar title="Cek Jajanan" onBack={() => navigation.goBack()} />
 
-          <Text style={[s.muted, { textAlign: 'center', marginBottom: 16 }]}>Isi dari label informasi nilai gizi kemasan</Text>
+          <Text style={{ fontFamily: F.judulSemi, fontSize: 15, color: C.text, marginBottom: 14 }}>
+            Isi kandungan gizi dari label di kemasan jajanan.
+          </Text>
 
-          <Field label="Takaran saji" icon="ruler" placeholder={satuan === 'g' ? 'contoh: 30' : 'contoh: 200'}
-            keyboardType="decimal-pad" value={f.takaranSaji} onChangeText={ubah('takaranSaji')}
-            error={err.takaranSaji} right={pilihSatuan} />
           <View style={[s.row, { gap: 12, alignItems: 'flex-start' }]}>
+            <View style={{ flex: 1 }}>
+              <View style={[s.row, { justifyContent: 'space-between', marginBottom: 8 }]}>
+                <Text style={[s.label, { marginBottom: 0 }]}>Takaran saji</Text>
+                {pilihSatuan}
+              </View>
+              <Field icon="scale" placeholder={satuan === 'g' ? '30' : '200'}
+                keyboardType="decimal-pad" value={f.takaranSaji} onChangeText={ubah('takaranSaji')} error={err.takaranSaji} />
+            </View>
             <Field style={{ flex: 1 }} label="Gula (g)" icon="apple" placeholder="6" keyboardType="decimal-pad"
               value={f.gula} onChangeText={ubah('gula')} error={err.gula} />
-            <Field style={{ flex: 1 }} label="Lemak (g)" icon="activity" placeholder="7" keyboardType="decimal-pad"
+          </View>
+          <View style={[s.row, { gap: 12, alignItems: 'flex-start' }]}>
+            <Field style={{ flex: 1 }} label="Natrium (mg)" icon="scale" placeholder="110" keyboardType="decimal-pad"
+              value={f.natrium} onChangeText={ubah('natrium')} error={err.natrium} />
+            <Field style={{ flex: 1 }} label="Lemak (g)" icon="scale" placeholder="7" keyboardType="decimal-pad"
               value={f.lemak} onChangeText={ubah('lemak')} error={err.lemak} />
           </View>
-          <Field label="Natrium (mg)" icon="activity" placeholder="110" keyboardType="decimal-pad"
-            value={f.natrium} onChangeText={ubah('natrium')} error={err.natrium} />
 
           {error ? <ErrorBox message={error} onRetry={nilai} /> : null}
           {hasil ? <Hasil data={hasil} /> : null}
 
-          <Button title="Nilai Jajanan" onPress={nilai} loading={loading} style={{ marginTop: 4 }} />
+          <View style={[s.row, { gap: 6, marginVertical: 16 }]}>
+            <Maskot pose="berpikir" size={88} />
+            <Bubble text="Cek dulu sebelum jajan ya! 🍭" />
+          </View>
+
+          <Button title="Nilai Jajanan" onPress={nilai} loading={loading} />
         </ScrollView>
       </KeyboardAvoidingView>
     </Screen>

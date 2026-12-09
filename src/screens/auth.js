@@ -3,15 +3,16 @@ import React, { useState } from 'react';
 import { KeyboardAvoidingView, Platform, Pressable, ScrollView, Text, View } from 'react-native';
 import { useAuth } from '../context/AuthContext';
 import { Icon } from '../components/icons';
-import { AppBar, Button, C, F, Field, Screen, s } from '../components/ui';
+import { AppBar, Bubble, Button, C, Card, Dekor, F, Field, Maskot, Screen, s } from '../components/ui';
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-function Shell({ children }) {
+function Shell({ children, hiasan }) {
   return (
     <Screen>
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-        <ScrollView contentContainerStyle={s.content} keyboardShouldPersistTaps="handled">
+        <ScrollView contentContainerStyle={[s.content, { paddingBottom: 40 }]} keyboardShouldPersistTaps="handled">
+          {hiasan}
           {children}
         </ScrollView>
       </KeyboardAvoidingView>
@@ -30,7 +31,7 @@ function PasswordField(props) {
       right={(
         <Pressable onPress={() => setLihat((v) => !v)} hitSlop={10}
           accessibilityLabel={lihat ? 'Sembunyikan kata sandi' : 'Lihat kata sandi'}>
-          <Icon name="eye" size={20} color={lihat ? C.primary : C.muted} />
+          <Icon name="eye" size={20} color={lihat ? C.accent : C.muted} />
         </Pressable>
       )}
       {...props}
@@ -40,11 +41,25 @@ function PasswordField(props) {
 
 function TautanBawah({ teks, aksi, onPress }) {
   return (
-    <Pressable onPress={onPress} style={{ marginTop: 20, alignItems: 'center' }}>
+    <Pressable onPress={onPress} style={{ marginTop: 24, alignItems: 'center' }} hitSlop={8}>
       <Text style={[s.muted, { fontSize: 13 }]}>
-        {teks} <Text style={{ fontFamily: F.semibold, color: C.primary }}>{aksi}</Text>
+        {teks} <Text style={{ fontFamily: F.semibold, color: C.accent }}>{aksi}</Text>
       </Text>
     </Pressable>
+  );
+}
+
+// Latar atas layar Masuk: lingkaran peach, hijau, biru, dan bintang (frame 01 Masuk)
+function HiasanMasuk() {
+  return (
+    <View style={{ position: 'absolute', top: -12, left: 0, right: 0, height: 340 }} pointerEvents="none">
+      <Dekor nama="masuk-lingkaran-besar" width={510} height={420} style={{ left: -80, top: -90 }} />
+      <Dekor nama="masuk-lingkaran-hijau" width={180} height={180} style={{ right: -40, top: 40 }} />
+      <Dekor nama="masuk-lingkaran-biru" width={120} height={120} style={{ left: -70, top: 220 }} />
+      <Dekor nama="bintang-oranye" width={26} height={26} style={{ left: 36, top: 92 }} />
+      <Dekor nama="bintang-pink" width={18} height={18} style={{ right: 32, top: 210 }} />
+      <Dekor nama="bintang-hijau" width={14} height={14} style={{ right: 56, top: 70 }} />
+    </View>
   );
 }
 
@@ -79,28 +94,24 @@ export function LoginScreen({ navigation }) {
   }
 
   return (
-    <Shell>
-      <View style={[{ backgroundColor: C.primary, borderRadius: 28, padding: 24, marginBottom: 20 }, s.shadowFloating]}>
-        <View style={{ width: 56, height: 56, borderRadius: 28, backgroundColor: C.white, alignItems: 'center', justifyContent: 'center' }}>
-          <Icon name="sprout" size={30} color={C.primary} />
-        </View>
-        <Text style={{ fontFamily: F.bold, fontSize: 26, color: C.white, marginTop: 14 }}>JejakTumbuh</Text>
-        <Text style={{ fontFamily: F.regular, fontSize: 13, lineHeight: 20, color: C.white, marginTop: 14 }}>
-          Pantau tumbuh kembang anak dari balita sampai remaja, sesuai standar WHO.
+    <Shell hiasan={<HiasanMasuk />}>
+      <View style={{ alignItems: 'center', paddingTop: 14 }}>
+        <Maskot pose="halo" size={140} />
+        <Text style={{ fontFamily: F.judul, fontSize: 36, color: C.text, marginTop: 4 }}>JejakTumbuh</Text>
+        <Text style={[s.muted, { fontSize: 14, lineHeight: 21, textAlign: 'center', marginTop: 6 }]}>
+          Catat tumbuh kembang si kecil,{'\n'}biar tumbuhnya makin ceria!
         </Text>
       </View>
-      <Text style={{ fontFamily: F.semibold, fontSize: 20, color: C.text }}>Selamat datang kembali</Text>
-      <Text style={[s.muted, { fontSize: 13, marginTop: 4, marginBottom: 20 }]}>Masuk untuk melihat perkembangan si kecil.</Text>
-      <Field label="Email" icon="mail" value={email} onChangeText={setEmail} error={errors.email}
-        placeholder="nama@email.com" autoCapitalize="none" keyboardType="email-address" />
-      <PasswordField label="Kata sandi" value={password} onChangeText={setPassword} error={errors.password}
-        placeholder="Minimal 8 karakter" />
-      {serverError ? <Text style={[s.error, { marginTop: 0, marginBottom: 14 }]}>{serverError}</Text> : null}
-      <Button title="Masuk" onPress={submit} loading={loading} />
-      <TautanBawah teks="Belum punya akun?" aksi="Daftar" onPress={() => navigation.navigate('Register')} />
-      <Text style={[s.small, { textAlign: 'center', marginTop: 24 }]}>
-        Akun demo: demo@jejaktumbuh.id / demo12345
-      </Text>
+      <Card style={{ borderRadius: 28, padding: 22, marginTop: 28, marginBottom: 24 }}>
+        <Text style={{ fontFamily: F.judulSemi, fontSize: 20, color: C.text, marginBottom: 18 }}>Selamat datang kembali 👋</Text>
+        <Field soft label="Email" icon="mail" value={email} onChangeText={setEmail} error={errors.email}
+          placeholder="nama@email.com" autoCapitalize="none" keyboardType="email-address" />
+        <PasswordField soft label="Kata sandi" value={password} onChangeText={setPassword} error={errors.password}
+          placeholder="Minimal 8 karakter" style={{ marginBottom: 4 }} />
+        {serverError ? <Text style={[s.error, { marginTop: 8 }]}>{serverError}</Text> : null}
+      </Card>
+      <Button title="Masuk  →" onPress={submit} loading={loading} />
+      <TautanBawah teks="Belum punya akun?" aksi="Daftar dulu" onPress={() => navigation.navigate('Register')} />
     </Shell>
   );
 }
@@ -139,12 +150,12 @@ export function RegisterScreen({ navigation }) {
   }
 
   return (
-    <Shell>
+    <Shell hiasan={<Dekor nama="daftar-lingkaran" width={220} height={220} style={{ right: -40, top: -60 }} />}>
       <AppBar title="Buat Akun" onBack={() => navigation.goBack()} />
       <Text style={[s.muted, { fontSize: 13, lineHeight: 20, marginBottom: 18 }]}>
-        Lengkapi data di bawah untuk mulai mencatat pertumbuhan anak.
+        Isi data di bawah, biar kami bisa bantu pantau tumbuh kembang si kecil.
       </Text>
-      <Field label="Nama orang tua" icon="user" value={form.name} onChangeText={set('name')} error={errors.name}
+      <Field label="Nama lengkap" icon="user" value={form.name} onChangeText={set('name')} error={errors.name}
         placeholder="Nama lengkap" />
       <Field label="Email" icon="mail" value={form.email} onChangeText={set('email')} error={errors.email}
         placeholder="nama@email.com" autoCapitalize="none" keyboardType="email-address" />
@@ -155,18 +166,22 @@ export function RegisterScreen({ navigation }) {
       <Pressable onPress={() => setSetuju((v) => !v)} style={{ flexDirection: 'row', gap: 10, alignItems: 'flex-start' }}
         accessibilityRole="checkbox" accessibilityState={{ checked: setuju }}>
         <View style={{
-          width: 22, height: 22, borderRadius: 7, alignItems: 'center', justifyContent: 'center',
+          width: 24, height: 24, borderRadius: 8, alignItems: 'center', justifyContent: 'center',
           backgroundColor: setuju ? C.primary : C.white, borderWidth: setuju ? 0 : 1.5, borderColor: C.border,
         }}>
-          {setuju ? <Icon name="check" size={14} color={C.white} strokeWidth={2.5} /> : null}
+          {setuju ? <Icon name="check" size={18} color={C.text} /> : null}
         </View>
         <Text style={[s.muted, { flex: 1, lineHeight: 18 }]}>
-          Saya setuju data anak disimpan untuk memantau pertumbuhannya.
+          Saya setuju data anak disimpan untuk keperluan pemantauan tumbuh kembang.
         </Text>
       </Pressable>
       {errors.setuju ? <Text style={s.error}>{errors.setuju}</Text> : null}
       {serverError ? <Text style={[s.error, { marginTop: 12 }]}>{serverError}</Text> : null}
-      <Button title="Daftar" onPress={submit} loading={loading} style={{ marginTop: 18 }} />
+      <View style={[s.row, { gap: 6, marginTop: 24, marginBottom: 24 }]}>
+        <Maskot pose="halo" size={76} />
+        <Bubble text="Yuk mulai catat! 🌱" />
+      </View>
+      <Button title="Daftar" onPress={submit} loading={loading} />
       <TautanBawah teks="Sudah punya akun?" aksi="Masuk" onPress={() => navigation.goBack()} />
     </Shell>
   );

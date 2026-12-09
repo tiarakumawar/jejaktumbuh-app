@@ -102,8 +102,10 @@ export function deleteChild(token, id) {
 // ---------- Pengukuran + status gizi (growth-service, wajib login) ----------
 export async function getMeasurements(token, childId) {
   const filter = q(`child='${childId}'`);
-  const data = await own(`/measurements?filter=${filter}&sort=-measured_at&perPage=100`, { token });
-  return data.items;
+  const data = await own(`/measurements?filter=${filter}&sort=-measured_at,-created&perPage=100`, { token });
+  // Pastikan urutan terbaru di atas: tanggal ukur dulu, lalu waktu input kalau tanggalnya sama
+  return [...data.items].sort((a, b) =>
+    String(b.measured_at).localeCompare(String(a.measured_at)) || String(b.created).localeCompare(String(a.created)));
 }
 
 // Jumlah seluruh pengukuran milik akun ini (PocketBase mengirim totalItems)
@@ -123,6 +125,23 @@ export function createMeasurement(token, { childId, measuredAt, weightKg, height
       height_cm: heightCm,
     },
   });
+}
+
+// Ubah pengukuran yang salah input. Server menghitung ulang usia, z-score, dan status gizi.
+export function updateMeasurement(token, id, { measuredAt, weightKg, heightCm }) {
+  return own(`/measurements/${id}`, {
+    method: 'PATCH',
+    token,
+    body: {
+      measured_at: `${measuredAt} 00:00:00.000Z`,
+      weight_kg: weightKg,
+      height_cm: heightCm,
+    },
+  });
+}
+
+export function deleteMeasurement(token, id) {
+  return own(`/measurements/${id}`, { method: 'DELETE', token });
 }
 
 // ---------- Artikel & fasilitas (recommendation-service, publik) ----------

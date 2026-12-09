@@ -2,16 +2,23 @@
 // API hanya dipanggil saat dibutuhkan: saat layar dibuka (daftar topik), saat kuis dimulai
 // (5 soal), dan saat jawaban dicek. Tidak ada polling karena batasnya 60 request per menit.
 import React, { useCallback, useEffect, useState } from 'react';
-import { Image, Pressable, ScrollView, Text, View } from 'react-native';
+import { Image, Modal, Pressable, ScrollView, Text, View } from 'react-native';
 import * as Api from '../services/ApiService';
 import { Icon } from '../components/icons';
-import { AppBar, Button, C, Card, Chip, Empty, ErrorBox, F, IconBox, InfoBox, Loading, NADA, Screen, s } from '../components/ui';
+import {
+  AppBar, Bulatan, Button, C, Card, Chip, Dekor, Empty, ErrorBox, F, InfoBox, Loading, Maskot, Screen, s,
+} from '../components/ui';
 import { bulanSejak } from './anak';
 
 const JUMLAH_SOAL = 5;
 const KELAS = [1, 2, 3, 4, 5, 6];
 const HURUF = ['A', 'B', 'C', 'D'];
 const TINGKAT = { 1: 'Mudah', 2: 'Sedang', 3: 'Sulit' };
+// Emoji untuk topik yang sudah dikenal; topik lain tampil tanpa emoji
+const EMOJI_TOPIK = {
+  'air-putih': '🥛', jajanan: '🍬', 'label-gizi': '🏷️', 'minuman-manis': '🧃', protein: '🍗', 'sayur-buah': '🥦',
+};
+const emojiTopik = (t) => EMOJI_TOPIK[t] || '';
 
 // Kelas otomatis untuk anak 6-12 tahun: kelas = usia - 6, dibatasi 1 sampai 6.
 // Di luar rentang itu hasilnya null dan kelas dipilih manual.
@@ -40,19 +47,21 @@ function namaTopik(t) {
   return teks ? teks[0].toUpperCase() + teks.slice(1) : '-';
 }
 
-function Sumber() {
-  return (
-    <View style={[s.row, { gap: 8, marginBottom: 16 }]}>
-      <Icon name="info" size={16} color={C.muted} />
-      <Text style={[s.muted, { flex: 1 }]}>Kuis dari LiterasiGizi (Kelompok Aiko)</Text>
-    </View>
-  );
+// Potongan kertas warna-warni (hiasan kartu berhasil)
+function Konfeti({ titik }) {
+  const warna = ['#FF9AA8', '#7EDBA4', '#FFB938', '#3B82E0', '#FF7B6E'];
+  return titik.map(([kiri, atas, sudut], i) => (
+    <View key={i} pointerEvents="none" style={{
+      position: 'absolute', left: kiri, top: atas, width: 12, height: 6, borderRadius: 3,
+      backgroundColor: warna[i % warna.length], transform: [{ rotate: `${sudut}deg` }],
+    }} />
+  ));
 }
 
 function TidakTersedia({ detail, onRetry }) {
   return (
     <View>
-      <Empty icon="info" text="Layanan Aiko belum tersedia, coba lagi nanti." action="Coba lagi" onAction={onRetry} />
+      <Empty pose="sedih" text="Layanan Aiko belum tersedia, coba lagi nanti." action="Coba lagi" onAction={onRetry} />
       {detail ? <Text style={[s.small, { textAlign: 'center' }]}>{detail}</Text> : null}
     </View>
   );
@@ -62,38 +71,37 @@ function PilihKuis({ child, kelasOtomatis, topik, pilihanTopik, setTopik, kelas,
   const usiaInfo = child ? `${child.name}, ` : '';
   return (
     <View>
-      <Card style={[s.shadowCard, { padding: 16 }]}>
-        <View style={[s.row, { gap: 12 }]}>
-          <IconBox name="check" tone="green" size={48} iconSize={24} />
-          <View style={{ flex: 1 }}>
-            <Text style={s.h3}>{JUMLAH_SOAL} soal singkat</Text>
-            <Text style={s.muted}>Jawab satu per satu, lihat penjelasannya, lalu cek skormu.</Text>
-          </View>
-        </View>
-      </Card>
+      <View style={{ backgroundColor: '#8DC5FF', borderRadius: 28, padding: 20, minHeight: 132, marginBottom: 22, overflow: 'hidden', justifyContent: 'center' }}>
+        <Bulatan size={160} opacity={0.18} style={{ right: -30, top: -40 }} />
+        <Bulatan size={90} opacity={0.18} style={{ left: -30, bottom: -50 }} />
+        <Maskot pose="halo" size={96} style={{ position: 'absolute', right: 16, bottom: 10 }} />
+        <Text style={{ fontFamily: F.judul, fontSize: 22, color: C.white, marginRight: 100 }}>{JUMLAH_SOAL} soal singkat 🧠</Text>
+        <Text style={{ fontFamily: F.regular, fontSize: 13, lineHeight: 20, color: C.white, marginTop: 8, marginRight: 110 }}>
+          Jawab satu per satu, lihat penjelasannya, lalu cek skormu!
+        </Text>
+      </View>
 
-      <Text style={s.label}>Topik</Text>
-      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 18 }}>
-        <Chip label="Semua topik" active={!pilihanTopik} onPress={() => setTopik('')} />
+      <Text style={[s.h3, { marginBottom: 12 }]}>Pilih topik</Text>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 22 }}>
+        <Chip besar label="Semua topik" active={!pilihanTopik} onPress={() => setTopik('')} />
         {topik.map((t) => (
-          <Chip key={t} label={namaTopik(t)} active={pilihanTopik === t} onPress={() => setTopik(t)} />
+          <Chip besar key={t} label={`${emojiTopik(t)} ${namaTopik(t)}`.trim()} active={pilihanTopik === t} onPress={() => setTopik(t)} />
         ))}
       </View>
 
-      <Text style={s.label}>Kelas</Text>
-      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 8 }}>
+      <Text style={[s.h3, { marginBottom: 12 }]}>Pilih kelas</Text>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 18 }}>
         {KELAS.map((k) => (
-          <Chip key={k} label={`Kelas ${k}`} active={kelas === k} onPress={() => setKelas(k)} />
+          <Chip besar key={k} label={`Kelas ${k}`} active={kelas === k} onPress={() => setKelas(k)} />
         ))}
       </View>
-      <Text style={[s.hint, { marginBottom: 18, marginTop: 0 }]}>
-        {kelasOtomatis
-          ? `${usiaInfo}kelas ${kelasOtomatis} dipilih otomatis dari usia. Bisa diganti.`
-          : 'Pilih kelas sesuai anak (kuis untuk usia sekolah dasar).'}
-      </Text>
+      <InfoBox tone="green" icon={null}
+        text={kelasOtomatis
+          ? `✨ ${usiaInfo}kelas ${kelasOtomatis} dipilih otomatis dari usia. Bisa diganti.`
+          : '✨ Pilih kelas sesuai anak (kuis untuk usia sekolah dasar).'} />
 
       {error ? <ErrorBox message={error} onRetry={onMulai} /> : null}
-      <Button title="Mulai Kuis" onPress={onMulai} loading={memuat} disabled={!kelas} />
+      <Button title="Mulai Kuis  🚀" onPress={onMulai} loading={memuat} disabled={!kelas} style={{ marginTop: 8 }} />
     </View>
   );
 }
@@ -101,65 +109,108 @@ function PilihKuis({ child, kelasOtomatis, topik, pilihanTopik, setTopik, kelas,
 // Warna kotak pilihan jawaban sebelum dan sesudah dicek
 function gayaPilihan(i, dipilih, hasil) {
   if (hasil) {
-    if (i === hasil.correctIndex) return { bg: NADA.green.bg, border: C.green, fg: C.green };
-    if (i === dipilih) return { bg: NADA.red.bg, border: C.danger, fg: C.danger };
-    return { bg: C.white, border: C.border, fg: C.muted };
+    if (i === hasil.correctIndex) return { bg: '#7BD6A1', border: C.green, fg: '#1E6B45', huruf: C.green, hurufFg: C.white, ikon: 'check' };
+    if (i === dipilih) return { bg: C.dangerLight, border: C.danger, fg: C.danger, huruf: C.danger, hurufFg: C.white, ikon: 'x' };
+    return { bg: C.white, border: C.border, fg: C.muted, huruf: C.bg, hurufFg: C.muted, redup: true };
   }
-  if (i === dipilih) return { bg: C.primaryLight, border: C.primary, fg: C.primary };
-  return { bg: C.white, border: C.border, fg: C.text };
+  if (i === dipilih) return { bg: C.primaryLight, border: C.primary, fg: C.text, huruf: C.primary, hurufFg: C.text, tebal: true };
+  return { bg: C.white, border: C.border, fg: C.text, huruf: C.bg, hurufFg: C.muted };
 }
 
 function Pilihan({ teks, i, dipilih, hasil, onPilih }) {
   const g = gayaPilihan(i, dipilih, hasil);
   return (
-    <Pressable onPress={() => onPilih(i)} disabled={Boolean(hasil)}
+    <Pressable onPress={() => onPilih(i)} disabled={Boolean(hasil)} accessibilityRole="radio" accessibilityState={{ selected: i === dipilih }}
       style={({ pressed }) => [{
-        flexDirection: 'row', alignItems: 'center', gap: 12, padding: 14, borderRadius: 16,
-        borderWidth: 1.5, borderColor: g.border, backgroundColor: g.bg, marginBottom: 10,
-      }, pressed && { opacity: 0.85 }]}>
-      <View style={{ width: 30, height: 30, borderRadius: 15, backgroundColor: g.border, alignItems: 'center', justifyContent: 'center' }}>
-        <Text style={{ fontFamily: F.semibold, fontSize: 13, color: C.white }}>{HURUF[i] || i + 1}</Text>
+        flexDirection: 'row', alignItems: 'center', gap: 16, minHeight: 68, paddingHorizontal: 16, paddingVertical: 12, borderRadius: 22,
+        borderWidth: 2, borderBottomWidth: g.tebal ? 5 : 2, borderColor: g.tebal ? C.primary : g.border, backgroundColor: g.bg, marginBottom: 12,
+      }, g.redup && { opacity: 0.6 }, pressed && { opacity: 0.85 }]}>
+      <View style={{ width: 40, height: 40, borderRadius: 20, backgroundColor: g.huruf, alignItems: 'center', justifyContent: 'center' }}>
+        {g.ikon
+          ? <Icon name={g.ikon} size={22} color={g.hurufFg} />
+          : <Text style={{ fontFamily: F.judulSemi, fontSize: 16, color: g.hurufFg }}>{HURUF[i] || i + 1}</Text>}
       </View>
-      <Text style={{ flex: 1, fontFamily: F.medium, fontSize: 14, color: g.fg }}>{teks}</Text>
+      <Text style={{ flex: 1, fontFamily: F.judulSemi, fontSize: 16, color: g.fg }}>{teks}</Text>
     </Pressable>
+  );
+}
+
+// Lembar bawah setelah jawaban dicek: benar atau kurang tepat, beserta penjelasan
+function LembarHasil({ hasil, jawabanBenar, terakhir, onLanjut }) {
+  const benar = hasil.isCorrect;
+  return (
+    <Modal transparent animationType="slide" visible onRequestClose={onLanjut}>
+      <View style={{ flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(43,42,53,0.35)' }}>
+        <View style={{ backgroundColor: C.white, borderTopLeftRadius: 32, borderTopRightRadius: 32, padding: 20, paddingTop: 12, paddingBottom: 32 }}>
+          <View style={{ alignSelf: 'center', width: 48, height: 5, borderRadius: 3, backgroundColor: C.border, marginBottom: 14 }} />
+          {benar ? <Konfeti titik={[[20, 40, -30], [300, 50, 20], [280, 110, -40], [40, 100, 30]]} /> : null}
+          <View style={[s.row, { gap: 12, marginBottom: 14 }]}>
+            <Maskot pose={benar ? 'senang' : 'sedih'} size={88} />
+            <View style={{ flex: 1 }}>
+              <Text style={{ fontFamily: F.judul, fontSize: 24, color: benar ? C.greenText : C.danger }}>
+                {benar ? 'Yeay, benar! 🎉' : 'Yah, kurang tepat'}
+              </Text>
+              {!benar && jawabanBenar ? (
+                <Text style={[s.muted, { fontSize: 13, marginTop: 4 }]}>Jawaban yang benar: {jawabanBenar}</Text>
+              ) : null}
+            </View>
+          </View>
+          {hasil.explanation ? (
+            <View style={[s.row, { gap: 12, alignItems: 'flex-start', backgroundColor: C.bg, borderRadius: 20, padding: 16, marginBottom: 20 }]}>
+              <Icon name="book" size={20} color={C.orange} />
+              <Text style={[s.body, { flex: 1, fontSize: 13, lineHeight: 20 }]}>{hasil.explanation}</Text>
+            </View>
+          ) : <View style={{ height: 8 }} />}
+          <Button title={terakhir ? 'Lihat Skor' : 'Soal Berikutnya'} onPress={onLanjut} />
+        </View>
+      </View>
+    </Modal>
   );
 }
 
 function KartuSoal({ soal, nomor, total, dipilih, setDipilih, hasil, onCek, onLanjut, memuat, error, terakhir }) {
   const tingkat = TINGKAT[soal.difficulty];
+  const emoji = emojiTopik(soal.topic);
+  const jawabanBenar = hasil ? `${HURUF[hasil.correctIndex] || ''}. ${soal.tampil[hasil.correctIndex] || ''}` : '';
   return (
     <View>
-      <View style={[s.row, { justifyContent: 'space-between', marginBottom: 10 }]}>
-        <Text style={s.label}>Soal {nomor} dari {total}</Text>
-        {tingkat ? <Chip label={tingkat} tone="orange" /> : null}
+      <View style={[s.row, { justifyContent: 'space-between', marginBottom: 12 }]}>
+        <Text style={{ fontFamily: F.semibold, fontSize: 14, color: C.text }}>Soal {nomor} dari {total}</Text>
+        {tingkat ? (
+          <View style={[s.chip, { backgroundColor: C.primaryLight }]}>
+            <Text style={[s.chipText, { color: C.infoText }]}>⚡ {tingkat}</Text>
+          </View>
+        ) : null}
       </View>
-      <View style={{ height: 6, borderRadius: 3, backgroundColor: C.border, marginBottom: 16 }}>
-        <View style={{ height: 6, borderRadius: 3, backgroundColor: C.primary, width: `${(nomor / total) * 100}%` }} />
+      <View style={{ height: 12, borderRadius: 6, backgroundColor: '#F2E6D3', marginBottom: 20, justifyContent: 'center' }}>
+        <View style={{ position: 'absolute', left: 0, top: 0, bottom: 0, borderRadius: 6, backgroundColor: C.primary, width: `${(nomor / total) * 100}%` }} />
       </View>
 
-      <Card style={[s.shadowCard, { padding: 16 }]}>
+      <Card style={{ padding: 20, borderRadius: 28, overflow: 'hidden', minHeight: 150 }}>
+        <Bulatan size={130} color={C.orangeLight} opacity={0.6} style={{ right: -20, bottom: -40 }} />
+        <Maskot pose="berpikir" size={64} style={{ position: 'absolute', right: 18, top: 28 }} />
+        {emoji ? (
+          <View style={{ width: 52, height: 52, borderRadius: 16, backgroundColor: C.orangeLight, alignItems: 'center', justifyContent: 'center', marginBottom: 14 }}>
+            <Text style={{ fontSize: 26 }}>{emoji}</Text>
+          </View>
+        ) : null}
         {soal.image_url ? (
           <Image source={{ uri: soal.image_url }} resizeMode="contain"
-            style={{ width: '100%', height: 160, borderRadius: 12, marginBottom: 12, backgroundColor: C.bg }} />
+            style={{ width: '70%', height: 140, borderRadius: 12, marginBottom: 12, backgroundColor: C.bg }} />
         ) : null}
-        <Text style={[s.h3, { lineHeight: 22 }]}>{soal.text}</Text>
+        <Text style={{ fontFamily: F.judul, fontSize: 19, lineHeight: 25, color: C.text, marginRight: 72 }}>{soal.text}</Text>
       </Card>
 
+      <View style={{ height: 6 }} />
       {soal.tampil.map((o, i) => (
         <Pilihan key={`${soal.id}-${i}`} teks={o} i={i} dipilih={dipilih} hasil={hasil} onPilih={setDipilih} />
       ))}
 
-      {hasil ? (
-        <InfoBox tone={hasil.isCorrect ? 'green' : 'red'} icon={hasil.isCorrect ? 'check' : 'alert'}
-          text={hasil.isCorrect ? 'Benar!' : `Kurang tepat. Jawaban yang benar: ${HURUF[hasil.correctIndex] || ''}.`}>
-          {hasil.explanation ? <Text style={[s.body, { fontSize: 13, lineHeight: 20, marginTop: 4 }]}>{hasil.explanation}</Text> : null}
-        </InfoBox>
-      ) : null}
-
       {error ? <ErrorBox message={error} onRetry={onCek} /> : null}
       {hasil
-        ? <Button title={terakhir ? 'Lihat Skor' : 'Soal Berikutnya'} onPress={onLanjut} />
-        : <Button title="Cek Jawaban" onPress={onCek} loading={memuat} disabled={dipilih === null} />}
+        ? <Button title={terakhir ? 'Lihat Skor' : 'Soal Berikutnya'} onPress={onLanjut} style={{ marginTop: 12 }} />
+        : <Button title="Cek Jawaban" onPress={onCek} loading={memuat} disabled={dipilih === null} style={{ marginTop: 12 }} />}
+      {hasil ? <LembarHasil hasil={hasil} jawabanBenar={jawabanBenar} terakhir={terakhir} onLanjut={onLanjut} /> : null}
     </View>
   );
 }
@@ -169,14 +220,26 @@ function Skor({ skor, total, onUlang, onKembali }) {
   let pesan = 'Terus belajar, coba lagi ya!';
   if (persen >= 80) pesan = 'Hebat! Pengetahuan gizimu sangat baik.';
   else if (persen >= 60) pesan = 'Bagus! Sedikit lagi sempurna.';
+  const bagus = persen >= 60;
   return (
     <View>
-      <Card style={[s.shadowCard, { alignItems: 'center', padding: 24 }]}>
-        <Text style={s.muted}>Skor kamu</Text>
-        <Text style={{ fontFamily: F.bold, fontSize: 44, color: C.primary, marginVertical: 4 }}>{skor}/{total}</Text>
-        <Chip label={`${persen}% benar`} tone={persen >= 60 ? 'green' : 'orange'} />
-        <Text style={[s.body, { textAlign: 'center', marginTop: 12 }]}>{pesan}</Text>
-      </Card>
+      <View style={{ backgroundColor: C.primaryLight, borderRadius: 28, alignItems: 'center', padding: 24, paddingTop: 40, marginBottom: 20, overflow: 'hidden' }}>
+        <Bulatan size={200} opacity={0.5} style={{ left: -60, top: -60 }} />
+        <Bulatan size={180} opacity={0.5} style={{ right: -60, bottom: -60 }} />
+        {bagus ? (
+          <>
+            <Konfeti titik={[[40, 30, -20], [180, 18, 10], [290, 30, 30], [44, 170, 20], [290, 150, -40]]} />
+            <Dekor nama="bintang-oranye" width={26} height={26} style={{ left: 80, top: 66 }} />
+            <Dekor nama="bintang-oranye" width={30} height={30} style={{ left: 160, top: 44 }} />
+            <Dekor nama="bintang-oranye" width={26} height={26} style={{ right: 70, top: 66 }} />
+          </>
+        ) : null}
+        <Maskot pose={bagus ? 'senang' : 'berpikir'} size={110} style={{ marginTop: 30 }} />
+        <Text style={[s.muted, { fontSize: 13, marginTop: 12 }]}>Skor kamu</Text>
+        <Text style={{ fontFamily: F.judul, fontSize: 64, lineHeight: 72, color: C.orange }}>{skor}/{total}</Text>
+        <Chip label={`${persen === 100 ? '💯 ' : ''}${persen}% benar`} tone={bagus ? 'green' : 'orange'} style={{ alignSelf: 'center' }} />
+        <Text style={{ fontFamily: F.judulSemi, fontSize: 16, color: C.text, textAlign: 'center', marginTop: 12 }}>{pesan}</Text>
+      </View>
       <Button title="Ulangi Kuis" onPress={onUlang} />
       <Button title="Kembali" variant="secondary" onPress={onKembali} style={{ marginTop: 12 }} />
     </View>
@@ -297,7 +360,6 @@ export function KuisGiziScreen({ navigation, route }) {
     <Screen>
       <ScrollView contentContainerStyle={[s.content, { paddingBottom: 40 }]} keyboardShouldPersistTaps="handled">
         <AppBar title="Kuis Gizi" onBack={() => navigation.goBack()} />
-        <Sumber />
         {isi}
       </ScrollView>
     </Screen>
