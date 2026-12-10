@@ -195,6 +195,14 @@ test('tips sama sepanjang satu hari dan berganti esok harinya', () => {
   assert.notEqual(pagi, besok);
 });
 
+test('tips tamu (tanpa anak) dan tips umum maksimal 72 karakter setiap hari', () => {
+  for (let i = 0; i < 40; i++) {
+    const tips = tipsHariIni(new Date(2026, 0, 1 + i), undefined);
+    assert.ok(tips.teks.length <= 72, tips.teks);
+    assert.ok(tips.sumber && tips.sumberSingkat);
+  }
+});
+
 test('semua tips satu kelompok muncul bergiliran', () => {
   for (const k of ['umum', '5-12']) {
     const daftar = tipsKelompok(k);

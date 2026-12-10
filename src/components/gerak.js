@@ -5,7 +5,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { AccessibilityInfo, Animated, Easing, Pressable, Text, View, useWindowDimensions } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
 import * as Haptics from 'expo-haptics';
-import Svg, { Circle, Ellipse, Path } from 'react-native-svg';
+import Svg, { Ellipse, Path } from 'react-native-svg';
 import { SvgXml } from 'react-native-svg';
 import { SEMUA_POSE } from './maskotPose';
 
@@ -81,44 +81,37 @@ export function TekanMemantul({ onPress, children, style, accessibilityLabel, ge
 // ---------- Maskot yang sesekali berkedip, dan melambai saat diketuk ----------
 // Mata pose halo, ukur, berpikir, dan pose status (maskotPose.js) ada di (41,40) dan (59,40) pada viewBox 100x100.
 // Pose senang dan membaca matanya sudah terpejam, jadi tidak berkedip.
-const POSE_BERKEDIP = ['halo', 'ukur', 'berpikir', 'ceria', 'khawatir', 'meteran'];
+const POSE_BERKEDIP = ['halo', 'ukur', 'berpikir', 'ceria', 'ceria_polos', 'khawatir', 'meteran'];
 
-function KelopakMata({ size }) {
+// Kelopak mata tertutup di atas gambar: maskot persegi 100x100 dengan mata di (41,40) dan (59,40).
+const MATA_BIASA = { lebar: 100, tinggi: 100, mata: [[41, 40], [59, 40]], skala: 1 };
+function KelopakMata({ lebar, tinggi, bentuk = MATA_BIASA }) {
+  const k = bentuk.skala;
+  const garis = bentuk.mata.map(([x, y]) => `M${x - 4 * k} ${y}C${x - 1.33 * k} ${y + 2.67 * k} ${x + 1.33 * k} ${y + 2.67 * k} ${x + 4 * k} ${y}`).join('');
   return (
-    <Svg width={size} height={size} viewBox="0 0 100 100" style={{ position: 'absolute', left: 0, top: 0 }} pointerEvents="none">
-      <Ellipse cx={41} cy={40} rx={4.6} ry={4.6} fill="#FFC75A" />
-      <Ellipse cx={59} cy={40} rx={4.6} ry={4.6} fill="#FFC75A" />
-      <Path d="M37 40C39.6667 42.6667 42.3333 42.6667 45 40M55 40C57.6667 42.6667 60.3333 42.6667 63 40"
-        stroke="#2B2A35" strokeWidth={2.6} strokeLinecap="round" fill="none" />
-    </Svg>
-  );
-}
-
-// Leher tambahan di bawah gambar maskot (jerapah berleher panjang), dipakai di kartu anak supaya maskot
-// tampak muncul dari bawah kartu. Warna dan bentuk menyambung badan di maskotPose.js.
-function LeherMaskot({ size, tinggi }) {
-  const vb = (tinggi / size) * 100;
-  return (
-    <Svg width={size} height={tinggi} viewBox={`0 0 100 ${vb}`} preserveAspectRatio="none">
-      <Path d={`M36 0L34.5 ${vb}H65.5L64 0Z`} fill="#FFC75A" />
-      <Circle cx={57} cy={vb * 0.22} r={4} fill="#E8974A" />
-      <Circle cx={44} cy={vb * 0.5} r={4.5} fill="#E8974A" />
-      <Circle cx={55} cy={vb * 0.78} r={3.5} fill="#E8974A" />
+    <Svg width={lebar} height={tinggi} viewBox={`0 0 ${bentuk.lebar} ${bentuk.tinggi}`} style={{ position: 'absolute', left: 0, top: 0 }} pointerEvents="none">
+      {bentuk.mata.map(([x, y]) => <Ellipse key={x} cx={x} cy={y} rx={4.6 * k} ry={4.6 * k} fill="#FFC75A" />)}
+      <Path d={garis} stroke="#2B2A35" strokeWidth={2.6 * k} strokeLinecap="round" fill="none" />
     </Svg>
   );
 }
 
 // tips: teks gelembung bicara saat diketuk (beberapa detik). Tanpa tips, maskot tidak bisa diketuk
 // (sentuhan diteruskan ke kartu di bawahnya). arahGelembung: 'kiri' (default) atau 'kanan'.
-// leher: tinggi leher tambahan (px). aktif: maskot bergoyang pelan sekali setiap kali menjadi true
-// (kartu muncul atau digeser ke depan). Kurangi gerakan aktif: tidak bergoyang dan tidak berkedip.
-export function MaskotHidup({ pose = 'halo', size = 92, style, tips, miring = 0, arahGelembung = 'kiri', leher = 0, aktif }) {
+// Gambar selalu persegi sesuai viewBox 100x100 (tidak ditarik). aktif: maskot bergoyang pelan sekali setiap
+// kali nilainya berubah menjadi truthy (kartu muncul, digeser ke depan, atau layar dibuka lagi).
+// Kurangi gerakan aktif: tidak bergoyang dan tidak berkedip.
+export function MaskotHidup({ pose = 'halo', size = 92, style, tips, miring = 0, arahGelembung = 'kiri', aktif }) {
   const kurangi = useKurangiGerak();
   const [kedip, setKedip] = useState(false);
   const [bicara, setBicara] = useState(false);
   const lambai = useRef(new Animated.Value(0)).current;
   const munculGelembung = useRef(new Animated.Value(0)).current;
   const bisaKedip = POSE_BERKEDIP.includes(pose) && !kurangi;
+  // Selalu persegi sesuai viewBox 100x100 (preserveAspectRatio meet), jadi tidak pernah ditarik
+  const lebar = size;
+  const tinggi = size;
+  const xml = SEMUA_POSE[pose] || SEMUA_POSE.halo;
 
   // Kedip dengan jeda acak 3-7 detik
   useEffect(() => {
@@ -166,17 +159,15 @@ export function MaskotHidup({ pose = 'halo', size = 92, style, tips, miring = 0,
   }
 
   const putar = lambai.interpolate({ inputRange: [-1, 1], outputRange: [`${miring - 57}deg`, `${miring + 57}deg`] });
-  const tinggi = size + leher;
-  // Berputar dengan poros di tengah bawah (badan atau leher), jadi kepala yang bergoyang
+  // Berputar dengan poros di tengah bawah badan, jadi kepala yang bergoyang
   const gambar = (
-    <Animated.View style={{ width: size, height: tinggi, transform: [{ translateY: tinggi / 2 }, { rotate: putar }, { translateY: -tinggi / 2 }] }}>
-      <SvgXml xml={SEMUA_POSE[pose] || SEMUA_POSE.halo} width={size} height={size} />
-      {kedip ? <KelopakMata size={size} /> : null}
-      {leher ? <LeherMaskot size={size} tinggi={leher} /> : null}
+    <Animated.View style={{ width: lebar, height: tinggi, transform: [{ translateY: tinggi / 2 }, { rotate: putar }, { translateY: -tinggi / 2 }] }}>
+      <SvgXml xml={xml} width={lebar} height={tinggi} preserveAspectRatio="xMidYMid meet" />
+      {kedip ? <KelopakMata lebar={lebar} tinggi={tinggi} /> : null}
     </Animated.View>
   );
   return (
-    <View pointerEvents={tips ? 'auto' : 'none'} style={[{ width: size, height: tinggi }, style]}>
+    <View pointerEvents={tips ? 'auto' : 'none'} style={[{ width: lebar, height: tinggi }, style]}>
       {tips ? (
         <Pressable onPress={ketuk} hitSlop={6} accessibilityRole="button" accessibilityLabel="Maskot Jeje, ketuk untuk tips hari ini">
           {gambar}

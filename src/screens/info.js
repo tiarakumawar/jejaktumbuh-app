@@ -176,27 +176,31 @@ function Sapaan({ nama, judul }) {
 function BannerTips({ navigation, child }) {
   const tips = tipsHariIni(new Date(), child?.birth_date);
   const baca = () => navigation.navigate('ArtikelDetail', { id: tips.artikelId });
+  // Ukuran sama untuk Beranda orang tua dan Beranda tamu: tips 12 px (ukuran sebelum diubah ke 15 px), label 10 px,
+  // tanpa menyusut otomatis. "Baca" di baris label supaya tips mendapat lebar penuh dan muat 2 baris
+  // (tips maksimal 72 karakter, dites). Batas 3 baris hanya pengaman supaya teks tidak terpotong.
   return (
     <View style={[s.row, {
       gap: 10, minHeight: 64, backgroundColor: C.greenLight, borderRadius: 20, paddingVertical: 10, paddingLeft: 10, paddingRight: 12,
-      marginBottom: 20, zIndex: 5,
+      marginBottom: 20,
     }]}>
-      <MaskotHidup pose="halo" size={40} tips={tips.teks} arahGelembung="kanan" />
+      <MaskotHidup pose="halo" size={40} />
       <View style={{ flex: 1 }}>
-        <Text style={{ fontFamily: F.semibold, fontSize: 10, lineHeight: 13, color: C.greenText }} numberOfLines={1}>
-          Tips · {tips.sumberSingkat}
-        </Text>
-        <Text style={{ fontFamily: F.medium, fontSize: 12, lineHeight: 16, color: C.text, marginTop: 1 }}
-          numberOfLines={2} adjustsFontSizeToFit minimumFontScale={0.85}
+        <View style={[s.row, { gap: 8 }]}>
+          <Text style={{ flex: 1, fontFamily: F.semibold, fontSize: 10, lineHeight: 13, color: '#1B6B45' }} numberOfLines={1}>
+            Tips · {tips.sumberSingkat}
+          </Text>
+          <Pressable onPress={baca} hitSlop={10} accessibilityRole="link" accessibilityLabel={`Baca artikel ${tips.judulArtikel}`}
+            style={({ pressed }) => [s.row, { gap: 1 }, pressed && { opacity: 0.6 }]}>
+            <Text style={{ fontFamily: F.semibold, fontSize: 11, lineHeight: 13, color: '#1B6B45' }}>Baca</Text>
+            <Icon name="chevron-right" size={12} color="#1B6B45" />
+          </Pressable>
+        </View>
+        <Text style={{ fontFamily: F.medium, fontSize: 12, lineHeight: 16, color: C.text, marginTop: 2 }} numberOfLines={3}
           accessibilityLabel={`Tips: ${tips.teks} Sumber: ${tips.sumber}`}>
           {tips.teks}
         </Text>
       </View>
-      <Pressable onPress={baca} hitSlop={10} accessibilityRole="link" accessibilityLabel={`Baca artikel ${tips.judulArtikel}`}
-        style={({ pressed }) => [s.row, { gap: 2 }, pressed && { opacity: 0.6 }]}>
-        <Text style={{ fontFamily: F.semibold, fontSize: 12, color: C.greenText }}>Baca</Text>
-        <Icon name="chevron-right" size={14} color={C.greenText} />
-      </Pressable>
     </View>
   );
 }

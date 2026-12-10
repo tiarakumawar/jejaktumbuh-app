@@ -70,7 +70,15 @@ const METERAN = svg(
   + KEPALA + MATA + SENYUM_LEBAR,
 );
 
-export const POSE_STATUS = { ceria: CERIA, khawatir: KHAWATIR, meteran: METERAN };
+// Ceria tanpa bintang untuk kartu anak: jerapah diperbesar, jadi bintang kanan akan masuk ke kolom nama
+const CERIA_POLOS = svg(
+  BADAN
+  + lengan('M41 70C31 66 24 57 20 45') + kuku(19, 42)
+  + lengan('M59 70C69 66 76 57 80 45') + kuku(81, 42)
+  + KEPALA + MATA + SENYUM_LEBAR,
+);
+
+export const POSE_STATUS = { ceria: CERIA, ceria_polos: CERIA_POLOS, khawatir: KHAWATIR, meteran: METERAN };
 
 // Semua pose (lama + pose status) untuk Maskot dan MaskotHidup
 export const SEMUA_POSE = { ...MASKOT, ...POSE_STATUS };

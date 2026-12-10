@@ -60,9 +60,10 @@ Catatan perilaku:
 - Hitung mundur pemeriksaan hanya ada di kartu Pemeriksaan di bawah menu Beranda, dari `GET /next-checkup` (jadwal wajib
   berikutnya) lewat `ringkasJadwalBerikutnya` di `src/utils/jadwal.js`. Tanpa jadwal, kartu disembunyikan. Kartu anak
   hanya memuat status gizi.
-- Kartu anak (Beranda, Profil Anak, Anakku) memakai komponen `KartuAnak` yang sama: maskot besar di kiri yang
-  kepalanya menyembul di atas kartu, nama dan badge status di kanan. Ruang menyembul termasuk dalam tinggi kartu
-  karena FlatList horizontal di Android selalu memotong isi di luar batasnya.
+- Kartu anak (Beranda, Profil Anak, Anakku) memakai komponen `KartuAnak` yang sama: jerapah maskot (pose status
+  gizi, persegi 100x100) diperbesar di kiri dengan proporsi asli; badannya terpotong rapi oleh tepi bawah kartu.
+  Nama, umur, badge, dan baris angka satu kelompok di tengah sisi kanan.
+- `buatIndeks` (pencarian toleran salah ketik) menerima fungsi `item => [teks]` atau daftar nama kolom.
 - Pose maskot sesuai status gizi terakhir (`src/utils/poseMaskot.js`, gambar di `src/components/maskotPose.js`):
   ceria (normal), khawatir (gizi kurang, pendek, buruk, atau lebih), meteran (belum ada pengukuran).
 - Badge status gizi berwarna penuh (`src/utils/statusGizi.js`): hijau, oranye, atau merah lembut, dengan kontras
@@ -78,7 +79,9 @@ Catatan perilaku:
 - Catat Pengukuran (kontrak 1.4.1): pilihan posisi ukur Berbaring/Berdiri dengan bawaan sesuai umur (di bawah 24 bulan
   berbaring). `appointment` hanya dikirim kalau dibuka dari jadwal wajib yang masih aktif (jadwal menjadi
   `selesai_mandiri`); selain itu pencatatan bebas. Hasil menampilkan `tinggi_terkoreksi_cm` bila ada koreksi 0,7 cm.
-- Konsultasi dan Dokter ke Rumah wajib memilih dokter (`GET /doctors`, komponen `src/components/pilihDokter.js`).
+- Konsultasi dan Dokter ke Rumah wajib memilih dokter (`GET /doctors`, komponen `src/components/pilihDokter.js`):
+  satu kolom di form, daftar dan pencarian di lembar bawah. Konsultasi menampilkan ketersediaan dokter
+  (`tersedia_sekarang`, `tersedia_berikutnya`, kontrak 1.4.2) dan mengurutkan yang tersedia di atas.
   Dokter ke Rumah memilih slot dari `GET /doctors/{id}/slots` sebagai chip tanggal dan jam WIB; `mulai` slot (UTC)
   dikirim apa adanya sebagai `scheduled_at`. Biaya hanya ditampilkan dari profil dokter. Kedua form menerima
   parameter `doctor` (objek atau id) supaya dokter langsung terpilih.
@@ -121,6 +124,7 @@ Semua layar memakai komponen di `src/components/ui.js` supaya ukuran dan jarak s
 | `src/utils/sapaan.js` | sapaan Selamat pagi/siang/sore/malam |
 | `src/utils/pengukuran.js` | posisi ukur bawaan, appointment untuk ukur mandiri, info tinggi terkoreksi |
 | `src/utils/dokter.js` | slot dokter per tanggal, UTC ke WIB, teks biaya |
+| `src/utils/profil.js` | kartu profil Akun: warna inisial anak |
 | `src/utils/poseMaskot.js` | pose maskot sesuai status gizi |
 | `src/utils/statusGizi.js` | tingkat, label, dan warna badge status gizi |
 | `src/utils/konsultasi.js` | pembagian daftar konsultasi di tab dokter (kontrak lama dan 1.4.0) |

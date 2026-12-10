@@ -95,14 +95,15 @@ function cocokKata(q, daftarKata, bolehMirip) {
   return terbaik;
 }
 
-// Siapkan indeks kata untuk setiap item. "bidang" mengembalikan daftar teks;
-// bidang pertama dianggap nama (diutamakan saat mengurutkan).
+// Siapkan indeks kata untuk setiap item. "bidang" adalah fungsi item => [teks, ...] atau daftar nama kolom
+// (['name', 'spesialisasi']); bidang pertama dianggap nama (diutamakan saat mengurutkan).
 // Bidang dengan indeks >= bidangMirip hanya dicocokkan persis atau awalan (misalnya isi artikel yang panjang).
 export function buatIndeks(items, bidang, bidangMirip = Infinity) {
+  const ambil = typeof bidang === 'function' ? bidang : (item) => (bidang || []).map((k) => item?.[k]);
   return (items || []).map((item, urutan) => ({
     item,
     urutan,
-    bidang: bidang(item).map((teks, i) => ({ kata: [...new Set(kataKata(teks))], mirip: i < bidangMirip })),
+    bidang: (ambil(item) || []).map((teks, i) => ({ kata: [...new Set(kataKata(teks ?? ''))], mirip: i < bidangMirip })),
   }));
 }
 

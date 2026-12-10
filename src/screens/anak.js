@@ -112,19 +112,20 @@ function useFocusLoad(fn) {
 }
 
 // Kartu ringkasan anak (Beranda, Profil Anak, Anakku). Warnanya mengikuti tema anak (utils/temaAnak.js).
-// Maskot besar di kiri, sedikit miring, kepalanya menyembul di atas kartu dan lehernya hilang di tepi bawah
-// kartu, seolah mengintip. Ruang menyembul (`tonjol`) termasuk dalam tinggi komponen, jadi tidak terpotong
-// carousel (FlatList Android selalu memotong isi di luar batasnya) dan tidak menabrak sapaan di atasnya.
-// Nama, umur, dan badge status di kanan; baris angka di bawahnya. Tinggi TETAP per ukuran supaya semua
-// kartu sama tinggi. Pose maskot mengikuti status gizi terakhir (utils/poseMaskot.js).
-// Seluruh kartu membuka Profil Anak (maskot tidak bisa diketuk sendiri). onUbahWarna: ikon kecil di pojok.
+// Jerapah maskot (pose status gizi, persegi 100x100 dengan proporsi asli) diperbesar di kiri: tanduk sampai tangan
+// mengisi sekitar 85-90% tinggi kartu, dan ujung datar badannya (y=100 di viewBox) jatuh sedikit di bawah tepi
+// bawah kartu sehingga terpotong rapi oleh tepi itu. Jerapah tidak dimiringkan supaya potongannya tetap rata.
+// Di kanan: nama, umur, badge, dan baris angka dalam SATU kelompok di tengah secara vertikal (jarak 4 / 10 / 12 px).
+// Batas dihitung dari koordinat gambar: telinga kanan x=87, cakar kanan pose ceria x=86 (bintang dihapus,
+// pose ceria_polos), lengan di ketinggian baris angka sampai x=74, pita meteran sampai x=81. Dicek di lebar 360 dan 412.
+// Seluruh kartu membuka Profil Anak (maskot tidak bisa diketuk sendiri). onUbahWarna: ikon kecil di sebelah nama.
 const UKURAN_KARTU = {
-  besar: { maskot: 136, kiri: 12, tonjol: 38, kartu: 196, teksKiri: 136, angkaKiri: 114 }, // Beranda
-  sedang: { maskot: 112, kiri: 10, tonjol: 30, kartu: 196, teksKiri: 116, angkaKiri: 98 }, // Profil Anak dan Anakku
+  besar: { maskot: 190, kiri: -16, kartu: 196, teksKiri: 154, angkaKiri: 126, angkaKiriMeteran: 140 }, // Beranda
+  sedang: { maskot: 176, kiri: -14, kartu: 196, teksKiri: 146, angkaKiri: 118, angkaKiriMeteran: 132 }, // Profil Anak, Anakku
 };
-export const tinggiKartuAnak = (ukuran = 'besar') => UKURAN_KARTU[ukuran].tonjol + UKURAN_KARTU[ukuran].kartu;
+export const tinggiKartuAnak = (ukuran = 'besar') => UKURAN_KARTU[ukuran].kartu;
 export const TINGGI_KARTU_ANAK = tinggiKartuAnak('besar');
-const LEBIH_BAWAH = 30; // leher maskot diteruskan sedikit di bawah tepi kartu lalu dipotong rapi
+const TURUN_MASKOT = 4; // ujung datar badan 4 px di bawah tepi kartu, tetap tertutup saat maskot bergoyang
 
 // Badge status gizi berwarna penuh (utils/statusGizi.js)
 function BadgeGizi({ badge }) {
@@ -150,23 +151,21 @@ export function KartuAnak({ child, m, statKetiga, usia, pose, onPress, onUbahWar
   const { temaUntuk } = useAnak();
   const tema = temaUntuk(child);
   const u = UKURAN_KARTU[ukuran] || UKURAN_KARTU.besar;
-  const tinggi = u.tonjol + u.kartu;
   const badge = badgeGizi(m);
+  const statusPose = pose || poseUntukStatus(m);
+  const poseKartu = statusPose === 'ceria' ? 'ceria_polos' : statusPose;
   return (
     <Pressable onPress={onPress} disabled={!onPress} accessibilityRole={onPress ? 'button' : undefined}
       accessibilityLabel={`${child.name}, ${badge ? badge.label : 'belum diukur'}`}
-      style={({ pressed }) => [{ height: tinggi, marginBottom: 20 }, style, pressed && { opacity: 0.92 }]}>
-      {/* Latar kartu; lingkaran dekoratif besar di kiri, di belakang maskot */}
-      <View style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: u.kartu, borderRadius: 28, backgroundColor: tema.bg, overflow: 'hidden' }}>
-        <Bulatan size={u.maskot + 80} color={tema.bulatan} opacity={0.45} style={{ left: -54, top: 8 }} />
-        <Bulatan size={90} color={tema.bulatan} opacity={0.25} style={{ right: -30, top: -34 }} />
-      </View>
-      {/* Wadah maskot: memotong leher tepat di tepi bawah kartu, kepala boleh keluar di atas */}
-      <View pointerEvents="none" style={{ position: 'absolute', left: 0, top: 0, width: u.maskot + u.kiri + 16, height: tinggi, overflow: 'hidden' }}>
-        <MaskotHidup pose={pose || poseUntukStatus(m)} size={u.maskot} miring={-6} aktif={aktif}
-          leher={tinggi - u.maskot + LEBIH_BAWAH} style={{ position: 'absolute', left: u.kiri, top: 0 }} />
-      </View>
-      <View style={{ position: 'absolute', left: u.teksKiri, right: 16, top: u.tonjol + 16 }}>
+      style={({ pressed }) => [{
+        height: u.kartu, marginBottom: 20, borderRadius: 28, backgroundColor: tema.bg, overflow: 'hidden',
+      }, style, pressed && { opacity: 0.92 }]}>
+      {/* Lingkaran dekoratif besar di kiri, di belakang maskot */}
+      <Bulatan size={200} color={tema.bulatan} opacity={0.45} style={{ left: -62, top: 10 }} />
+      <Bulatan size={90} color={tema.bulatan} opacity={0.25} style={{ right: -30, top: -34 }} />
+      <MaskotHidup pose={poseKartu} size={u.maskot} aktif={aktif}
+        style={{ position: 'absolute', left: u.kiri, top: u.kartu - u.maskot + TURUN_MASKOT }} />
+      <View style={{ position: 'absolute', left: u.teksKiri, right: 16, top: 0, bottom: 0, justifyContent: 'center' }}>
         <View style={[s.row, { alignItems: 'flex-start', gap: 6 }]}>
           <Text style={{ flex: 1, fontFamily: F.judul, fontSize: 20, lineHeight: 26, color: TEKS_TEMA }} numberOfLines={2}>{child.name}</Text>
           {onUbahWarna ? (
@@ -174,22 +173,23 @@ export function KartuAnak({ child, m, statKetiga, usia, pose, onPress, onUbahWar
               onPress={onUbahWarna} />
           ) : null}
         </View>
-        <Text style={{ fontFamily: F.regular, fontSize: 12, lineHeight: 18, color: TEKS_TEMA_LEMBUT, marginTop: 2 }} numberOfLines={1}>
+        <Text style={{ fontFamily: F.regular, fontSize: 12, lineHeight: 18, color: TEKS_TEMA_LEMBUT, marginTop: 4 }} numberOfLines={1}>
           {jenisKelamin(child.sex)} · {usia || usiaSingkat(child.birth_date)}
         </Text>
-        <View style={{ marginTop: 8 }}><BadgeGizi badge={badge} /></View>
-      </View>
-      <View style={{ position: 'absolute', left: u.angkaKiri, right: 16, bottom: 16, flexDirection: 'row', gap: 6 }}>
-        {[
-          [m ? `${koma(m.weight_kg)} kg` : '-', 'Berat'],
-          [m ? `${koma(m.height_cm)} cm` : '-', 'Tinggi'],
-          statKetiga,
-        ].map(([nilai, label]) => (
-          <View key={label} style={{ flex: 1, height: 46, borderRadius: 14, paddingHorizontal: 7, justifyContent: 'center', backgroundColor: tema.kotak }}>
-            <Text style={{ fontFamily: F.judulSemi, fontSize: 15, color: TEKS_TEMA }} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7}>{nilai}</Text>
-            <Text style={{ fontFamily: F.regular, fontSize: 10, color: TEKS_TEMA_LEMBUT }} numberOfLines={1}>{label}</Text>
-          </View>
-        ))}
+        <View style={{ marginTop: 10 }}><BadgeGizi badge={badge} /></View>
+        {/* Baris angka mulai sedikit lebih ke kiri dari teks, tetap di kanan maskot */}
+        <View style={{ flexDirection: 'row', gap: 6, marginTop: 12, marginLeft: (poseKartu === 'meteran' ? u.angkaKiriMeteran : u.angkaKiri) - u.teksKiri }}>
+          {[
+            [m ? `${koma(m.weight_kg)} kg` : '-', 'Berat'],
+            [m ? `${koma(m.height_cm)} cm` : '-', 'Tinggi'],
+            statKetiga,
+          ].map(([nilai, label]) => (
+            <View key={label} style={{ flex: 1, height: 46, borderRadius: 14, paddingHorizontal: 7, justifyContent: 'center', backgroundColor: tema.kotak }}>
+              <Text style={{ fontFamily: F.judulSemi, fontSize: 15, color: TEKS_TEMA }} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7}>{nilai}</Text>
+              <Text style={{ fontFamily: F.regular, fontSize: 10, color: TEKS_TEMA_LEMBUT }} numberOfLines={1}>{label}</Text>
+            </View>
+          ))}
+        </View>
       </View>
     </Pressable>
   );
@@ -518,7 +518,7 @@ export function AnakDetailScreen({ navigation, route }) {
         ListHeaderComponent={(
           <View>
             {back}
-            <KartuAnak ukuran="sedang" child={child} m={terbaru} usia={usiaBulanTeks(bulanSejak(child.birth_date))}
+            <KartuAnak ukuran="sedang" child={child} m={terbaru}
               statKetiga={[String(ukur.length), 'Pengukuran']} onUbahWarna={hanyaBaca ? undefined : () => setPilihWarna(true)} />
             {pilihWarna ? <LembarWarna child={child} onTutup={() => setPilihWarna(false)} /> : null}
             {hanyaBaca ? <InfoBox tone="blue" text="Kamu melihat data anak ini dalam mode hanya-baca." /> : null}

@@ -125,3 +125,10 @@ test('kata pendek (1-3 huruf) tidak dikoreksi', () => {
   // "dgo" tidak boleh dianggap "dago" karena kata 3 huruf harus persis atau awalan
   assert.deepEqual(nama('dgo'), []);
 });
+
+test('buatIndeks menerima daftar nama kolom selain fungsi (tidak crash)', () => {
+  const data = [{ name: 'dr. Demo' }, { name: 'dr. Contoh Kedua' }];
+  assert.doesNotThrow(() => buatIndeks(data, ['name']));
+  assert.deepEqual(cari(buatIndeks(data, ['name']), 'kedua').hasil.map((x) => x.name), ['dr. Contoh Kedua']);
+  assert.deepEqual(cari(buatIndeks(data, (d) => [d.name]), 'demo').hasil.map((x) => x.name), ['dr. Demo']);
+});
