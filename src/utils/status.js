@@ -6,6 +6,7 @@ export const STATUS_JADWAL = {
   dikonfirmasi: { label: 'Dikonfirmasi', tone: 'green' },
   ditolak: { label: 'Ditolak', tone: 'red' },
   selesai: { label: 'Selesai', tone: 'blue' },
+  selesai_mandiri: { label: 'Selesai (ukur mandiri)', tone: 'blue' },
   dibatalkan: { label: 'Dibatalkan', tone: 'orange' },
 };
 
@@ -36,8 +37,9 @@ export const METODE_BAYAR = {
 
 export const infoStatus = (peta, status) => peta[status] || { label: status || '-', tone: 'primary' };
 
-// Orang tua boleh membatalkan jadwal yang masih menunggu atau sudah dikonfirmasi
-export const bisaBatalJadwal = (a) => a?.status === 'menunggu' || a?.status === 'dikonfirmasi';
+// Orang tua boleh membatalkan jadwal TAMBAHAN yang masih menunggu atau sudah dikonfirmasi.
+// Jadwal wajib tidak bisa dibatalkan orang tua (kontrak 1.4.0, dibalas 403).
+export const bisaBatalJadwal = (a) => a?.jenis !== 'wajib' && (a?.status === 'menunggu' || a?.status === 'dikonfirmasi');
 
 // Aksi petugas per status jadwal
 export function aksiPetugasJadwal(a) {

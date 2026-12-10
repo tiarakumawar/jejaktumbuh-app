@@ -4,7 +4,7 @@ import React, { useCallback, useRef, useState } from 'react';
 import { KeyboardAvoidingView, Platform, ScrollView, Text, View } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
 import { pesanUntukPengguna } from '../utils/pesanError';
-import { AppBar, Chip, Empty, IconBox, Screen, s } from './ui';
+import { AppBar, Button, C, Chip, Empty, IconBox, Screen, s } from './ui';
 
 // Muat data setiap kali layar dibuka, dengan tarik untuk menyegarkan.
 // Pemuatan ulang saat kembali ke layar tidak menampilkan layar memuat lagi.
@@ -73,9 +73,16 @@ export function BarisInfo({ icon, label, children, tone = 'yellow' }) {
 }
 
 // Pesan error di bawah form (dari server, bukan error per kolom)
-export function PesanForm({ teks }) {
+// onRetry (opsional): tampilkan tombol "Coba lagi" di bawah pesan
+export function PesanForm({ teks, onRetry, memuat }) {
   if (!teks) return null;
-  return <Text style={[s.error, { marginTop: 0, marginBottom: 12 }]}>{teks}</Text>;
+  if (!onRetry) return <Text style={[s.error, { marginTop: 0, marginBottom: 12 }]}>{teks}</Text>;
+  return (
+    <View style={{ backgroundColor: C.dangerLight, borderRadius: 16, padding: 12, marginBottom: 12 }}>
+      <Text style={[s.error, { marginTop: 0 }]}>{teks}</Text>
+      <Button title="Coba lagi" variant="secondary" onPress={onRetry} loading={memuat} style={{ marginTop: 10, height: 44 }} />
+    </View>
+  );
 }
 
 // Pilihan bagian dengan chip (misalnya Jadwal / Home Service / Konsultasi)

@@ -218,7 +218,8 @@ export function RiwayatJajan({ child, hanyaBaca, navigation }) {
   else if (!data) isi = <View style={{ height: 160 }}><Loading /></View>;
   else if (!r?.jumlah_jajanan) {
     isi = (
-      <Empty icon="cookie" text="Belum ada jajanan yang dicatat pada rentang ini."
+      <Empty pose="membaca" text={hanyaBaca ? 'Belum ada jajanan yang dicatat pada rentang ini.'
+        : 'Belum ada jajanan di rentang ini. Yuk cek jajanan si kecil, Jeje bantu baca labelnya!'}
         action={hanyaBaca ? undefined : 'Cek dan Catat Jajanan'} onAction={() => navigation.navigate('CekJajan', { child })} />
     );
   } else {
@@ -272,10 +273,8 @@ export function RiwayatJajan({ child, hanyaBaca, navigation }) {
       </View>
       {pilihan === 'pilih' ? (
         <View>
-          <View style={{ flexDirection: 'row', gap: 12 }}>
-            <KolomWaktu style={{ flex: 1 }} label="Dari" mode="date" value={dari} onChange={setDari} maximumDate={new Date()} />
-            <KolomWaktu style={{ flex: 1 }} label="Sampai" mode="date" value={sampai} onChange={setSampai} maximumDate={new Date()} />
-          </View>
+          <KolomWaktu label="Dari" mode="date" value={dari} onChange={setDari} maximumDate={new Date()} />
+          <KolomWaktu label="Sampai" mode="date" value={sampai} onChange={setSampai} maximumDate={new Date()} />
           {errRentang ? <Text style={[s.error, { marginTop: -8, marginBottom: 12 }]}>{errRentang}</Text> : null}
         </View>
       ) : null}

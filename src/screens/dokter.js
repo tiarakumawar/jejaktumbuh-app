@@ -3,19 +3,21 @@
 import React, { useCallback, useState } from 'react';
 import { FlatList, RefreshControl, Text, View } from 'react-native';
 import * as Api from '../services/ApiService';
+import { konsulBelumDibalas, konsulSudahDibalas } from '../utils/konsultasi';
 import { useAuth } from '../context/AuthContext';
 import { Icon } from '../components/icons';
-import { Avatar, C, Card, Empty, ErrorBox, Loading, Screen, s } from '../components/ui';
+import { Avatar, C, Card, Empty, ErrorBox, Loading, Screen, s, useIsiTab } from '../components/ui';
 import { PilihBagian, useMuatFokus } from '../components/formulir';
 import { KartuHomeService } from './homeService';
 import { KartuKonsultasi } from './konsultasi';
 import { jenisKelamin, usiaTeks } from './anak';
 
 function DaftarDokter({ judul, sub, pilihan, filter, setFilter, data, error, refreshing, reload, kosong, renderItem }) {
+  const isiTab = useIsiTab(); // jarak bawah setinggi tab bar
   return (
     <Screen>
       <FlatList
-        contentContainerStyle={s.tabContent}
+        contentContainerStyle={isiTab}
         data={data || []}
         keyExtractor={(x) => x.id}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={reload} />}
@@ -60,7 +62,8 @@ export function HomeDokterScreen({ navigation }) {
 }
 
 // ---------- Tab Konsultasi ----------
-const FILTER_KONSUL = [['terbuka', 'Belum diambil'], ['saya', 'Saya tangani']];
+// Pembagian daftar ada di utils/konsultasi.js (cocok untuk kontrak lama dan 1.4.0)
+const FILTER_KONSUL = [['terbuka', 'Belum dibalas'], ['saya', 'Sudah saya balas']];
 
 export function KonsulDokterScreen({ navigation }) {
   const { auth } = useAuth();
@@ -68,11 +71,11 @@ export function KonsulDokterScreen({ navigation }) {
   const [filter, setFilter] = useState('terbuka');
   const fn = useCallback(() => Api.getConsultations(auth.token), [auth.token]);
   const { data, error, refreshing, reload } = useMuatFokus(fn);
-  const cocok = filter === 'terbuka' ? (k) => k.status === 'terbuka' && !k.doctor : (k) => k.doctor === saya;
+  const cocok = filter === 'terbuka' ? (k) => konsulBelumDibalas(k, saya) : (k) => konsulSudahDibalas(k, saya);
   return (
     <DaftarDokter judul="Konsultasi" sub="Pertanyaan dari orang tua" pilihan={FILTER_KONSUL} filter={filter} setFilter={setFilter}
       data={data ? data.filter(cocok) : null} error={error} refreshing={refreshing} reload={reload}
-      kosong={filter === 'terbuka' ? 'Belum ada konsultasi yang menunggu dokter.' : 'Belum ada konsultasi yang kamu tangani.'}
+      kosong={filter === 'terbuka' ? 'Belum ada konsultasi yang menunggu balasanmu.' : 'Belum ada konsultasi yang kamu balas.'}
       renderItem={({ item }) => <KartuKonsultasi item={item} onPress={() => navigation.navigate('KonsultasiDetail', { id: item.id })} />} />
   );
 }

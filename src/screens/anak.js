@@ -1,6 +1,6 @@
 // Layar profil anak, riwayat pengukuran, form tambah data, dan hasil status gizi (wajib login)
 import React, { useCallback, useState } from 'react';
-import { Alert, FlatList, Pressable, RefreshControl, ScrollView, Text, View } from 'react-native';
+import { Alert, FlatList, Modal, Pressable, RefreshControl, ScrollView, Text, View } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
 import Svg, { Circle, Line, Path } from 'react-native-svg';
 import * as Api from '../services/ApiService';
@@ -13,9 +13,15 @@ import { KolomFasilitas } from '../components/pilihFasilitas';
 import { awalHari, ymdKeDate, ymdLokal } from '../utils/waktu';
 import { Icon } from '../components/icons';
 import {
-  AppBar, Avatar, Bubble, Bulatan, Button, C, Card, Chip, Dekor, Empty, ErrorBox, F, Field, IconBox, InfoBox, Loading,
-  Maskot, NADA, Screen, TombolIkon, nadaStatus, s,
+  AppBar, Avatar, Bubble, Bulatan, Button, C, Card, Chip, Dekor, Empty, ErrorBox, F, Field, GridAksi, IconBox, InfoBox,
+  Loading, Maskot, MenuGrid, NADA, Screen, TombolIkon, TombolLabel, inisial, nadaStatus, s, useIsiTab,
 } from '../components/ui';
+import { MaskotHidup, Perayaan } from '../components/gerak';
+import { TEKS_TEMA, TEKS_TEMA_LEMBUT, TEMA } from '../utils/temaAnak';
+import { tipsHariIni } from '../utils/tips';
+import { POSISI_UKUR, appointmentUntukUkur, catatanPosisi, infoKoreksi, labelTinggi, posisiBawaan } from '../utils/pengukuran';
+import { poseUntukStatus } from '../utils/poseMaskot';
+import { MENU_ANAK, tujuanMenu } from '../utils/menu';
 
 // Batas yang sama dengan validasi di server (growth-service/pb_hooks/growth.js)
 // Tinggi badan tidak dibatasi, cukup lebih dari 0.
@@ -98,35 +104,55 @@ function useFocusLoad(fn) {
   return { data, error, refreshing, reload: () => load(true) };
 }
 
-// Kartu hijau berisi ringkasan anak (dipakai di Beranda dan Profil Anak)
-export function KartuAnak({ child, m, ring, statKetiga, usia, pose = 'ukur', onPress }) {
+// Kartu ringkasan anak (Beranda dan Profil Anak). Warnanya mengikuti tema anak (utils/temaAnak.js).
+// Tinggi kartu TETAP supaya semua kartu di carousel sama tinggi dan jarak ke titik indikator serta menu sama.
+// Kartu hanya memuat status gizi; hitung mundur pemeriksaan ada di kartu Pemeriksaan di Beranda.
+// Pose maskot mengikuti status gizi terakhir (utils/poseMaskot.js), kecuali `pose` diisi.
+// onUbahWarna (opsional): ikon kecil di pojok kartu untuk memilih warna tema.
+export const TINGGI_KARTU_ANAK = 212;
+export function KartuAnak({ child, m, ring, statKetiga, usia, pose, onPress, onUbahWarna, style }) {
+  const { temaUntuk } = useAnak();
+  const tema = temaUntuk(child);
+  const labelStatus = ring ? `${ring.tone === 'green' ? '🌱 ' : ''}${ring.label}` : '';
   return (
     <Pressable onPress={onPress} disabled={!onPress} style={({ pressed }) => [{
-      backgroundColor: C.greenCard, borderRadius: 28, padding: 20, marginBottom: 20, overflow: 'hidden',
-    }, pressed && { opacity: 0.92 }]}>
-      <Bulatan size={180} style={{ right: -50, top: -40 }} />
-      <Bulatan size={120} opacity={0.1} style={{ right: -50, bottom: -70 }} />
-      <Maskot pose={pose} size={92} style={{ position: 'absolute', right: 10, top: 18 }} />
-      <Text style={{ fontFamily: F.judul, fontSize: 24, color: C.white, marginRight: 100 }} numberOfLines={1}>{child.name}</Text>
-      <Text style={{ fontFamily: F.regular, fontSize: 12, color: C.white, marginTop: 4 }}>
-        {jenisKelamin(child.sex)} · {usia || usiaSingkat(child.birth_date)}
-      </Text>
-      <View style={{ minHeight: 26, marginTop: 10, alignItems: 'flex-start' }}>
-        {ring ? (
-          <View style={[s.chip, { backgroundColor: C.white }]}>
-            <Text style={[s.chipText, { color: NADA[ring.tone].teks }]}>{ring.tone === 'green' ? '🌱 ' : ''}{ring.label}</Text>
-          </View>
+      height: TINGGI_KARTU_ANAK, backgroundColor: tema.bg, borderRadius: 28, padding: 20, marginBottom: 20,
+      overflow: 'hidden', justifyContent: 'space-between',
+    }, style, pressed && { opacity: 0.92 }]}>
+      <Bulatan size={180} color={tema.bulatan} opacity={0.4} style={{ right: -50, top: -40 }} />
+      <Bulatan size={120} color={tema.bulatan} opacity={0.3} style={{ right: -50, bottom: -70 }} />
+      <MaskotHidup pose={pose || poseUntukStatus(m)} size={80} tips={tipsHariIni(new Date(), child.birth_date).teks}
+        style={{ position: 'absolute', right: 12, top: 12, zIndex: 2 }} />
+      <View style={{ marginRight: 88 }}>
+        <Text style={{ fontFamily: F.judul, fontSize: 24, lineHeight: 32, color: TEKS_TEMA }} numberOfLines={1}>{child.name}</Text>
+        <Text style={{ fontFamily: F.regular, fontSize: 12, lineHeight: 18, color: TEKS_TEMA_LEMBUT, marginTop: 2 }} numberOfLines={1}>
+          {jenisKelamin(child.sex)} · {usia || usiaSingkat(child.birth_date)}
+        </Text>
+      </View>
+      <View style={[s.row, { height: 28, gap: 8 }]}>
+        <View style={{ flex: 1, flexDirection: 'row' }}>
+          {ring ? (
+            <View style={{ flexShrink: 1, height: 26, justifyContent: 'center', paddingHorizontal: 12, borderRadius: 999, backgroundColor: C.white }}>
+              <Text style={[s.chipText, { color: NADA[ring.tone].teks }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.85}>
+                {labelStatus}
+              </Text>
+            </View>
+          ) : null}
+        </View>
+        {onUbahWarna ? (
+          <TombolIkon icon="edit" size={28} warna={C.white} warnaIkon={TEKS_TEMA} label={`Ubah warna kartu ${child.name}`}
+            onPress={onUbahWarna} />
         ) : null}
       </View>
-      <View style={{ flexDirection: 'row', gap: 8, marginTop: 10 }}>
+      <View style={{ flexDirection: 'row', gap: 8 }}>
         {[
           [m ? `${koma(m.weight_kg)} kg` : '-', 'Berat'],
           [m ? `${koma(m.height_cm)} cm` : '-', 'Tinggi'],
           statKetiga,
         ].map(([nilai, label]) => (
-          <View key={label} style={{ flex: 1, height: 46, borderRadius: 16, paddingHorizontal: 12, justifyContent: 'center', backgroundColor: 'rgba(255,255,255,0.22)' }}>
-            <Text style={{ fontFamily: F.judulSemi, fontSize: 15, color: C.white }} numberOfLines={1}>{nilai}</Text>
-            <Text style={{ fontFamily: F.regular, fontSize: 10, color: C.white }}>{label}</Text>
+          <View key={label} style={{ flex: 1, height: 46, borderRadius: 16, paddingHorizontal: 10, justifyContent: 'center', backgroundColor: tema.kotak }}>
+            <Text style={{ fontFamily: F.judulSemi, fontSize: 15, color: TEKS_TEMA }} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>{nilai}</Text>
+            <Text style={{ fontFamily: F.regular, fontSize: 10, color: TEKS_TEMA_LEMBUT }} numberOfLines={1}>{label}</Text>
           </View>
         ))}
       </View>
@@ -134,11 +160,56 @@ export function KartuAnak({ child, m, ring, statKetiga, usia, pose = 'ukur', onP
   );
 }
 
+// Lembar pilih warna kartu anak (6 warna pastel). Disimpan di HP per akun dan per anak.
+function LembarWarna({ child, onTutup }) {
+  const { temaUntuk, aturTema } = useAnak();
+  const sekarang = temaUntuk(child).kode;
+  return (
+    <Modal transparent animationType="slide" visible onRequestClose={onTutup}>
+      <Pressable style={{ flex: 1, backgroundColor: 'rgba(43,42,53,0.35)' }} onPress={onTutup} accessibilityLabel="Tutup" />
+      <View style={{ backgroundColor: C.white, borderTopLeftRadius: 32, borderTopRightRadius: 32, padding: 20, paddingBottom: 36 }}>
+        <Text style={s.h3}>{`Warna kartu ${child.name}`}</Text>
+        <Text style={[s.muted, { marginTop: 4, marginBottom: 16 }]}>Warna hanya tersimpan di HP ini.</Text>
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 12 }}>
+          {TEMA.map((t) => {
+            const aktif = t.kode === sekarang;
+            return (
+              <Pressable key={t.kode} onPress={() => { aturTema(child.id, t.kode); onTutup(); }}
+                accessibilityRole="radio" accessibilityState={{ selected: aktif }} accessibilityLabel={t.nama}
+                style={{ width: '30%', flexGrow: 1, alignItems: 'center', gap: 6 }}>
+                <View style={{
+                  width: 56, height: 56, borderRadius: 28, backgroundColor: t.bg, alignItems: 'center', justifyContent: 'center',
+                  borderWidth: aktif ? 3 : 0, borderColor: TEKS_TEMA,
+                }}>
+                  {aktif ? <Icon name="check" size={24} color={TEKS_TEMA} /> : null}
+                </View>
+                <Text style={{ fontFamily: F.medium, fontSize: 12, color: C.text }}>{t.nama}</Text>
+              </Pressable>
+            );
+          })}
+        </View>
+      </View>
+    </Modal>
+  );
+}
+
 // ---------- Tab Anak ----------
 export function AnakkuScreen({ navigation }) {
-  const { anak: data, error, muatUlang } = useAnak();
+  const isiTab = useIsiTab(); // jarak bawah setinggi tab bar
+  const { auth } = useAuth();
+  const { anak: data, error, muatUlang, temaUntuk } = useAnak();
   const [refreshing, setRefreshing] = useState(false);
+  const [ukur, setUkur] = useState({}); // pengukuran terakhir per id anak, untuk pose maskot
   useFocusEffect(useCallback(() => { muatUlang(); }, [muatUlang]));
+  const idAnak = (data || []).map((a) => a.id).join(',');
+  useFocusEffect(useCallback(() => {
+    const ids = idAnak ? idAnak.split(',') : [];
+    if (!ids.length) return undefined;
+    let aktif = true;
+    Promise.all(ids.map((id) => Api.getLatestMeasurement(auth.token, id).catch(() => undefined)))
+      .then((hasil) => { if (aktif) setUkur(Object.fromEntries(ids.map((id, i) => [id, hasil[i]]))); });
+    return () => { aktif = false; };
+  }, [idAnak, auth.token]));
   const reload = async () => {
     setRefreshing(true);
     await muatUlang();
@@ -150,30 +221,39 @@ export function AnakkuScreen({ navigation }) {
   return (
     <Screen>
       <FlatList
-        contentContainerStyle={s.tabContent}
+        contentContainerStyle={isiTab}
         data={data}
         keyExtractor={(c) => c.id}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={reload} />}
         ListHeaderComponent={(
           <View style={[s.row, { justifyContent: 'space-between', marginBottom: 16 }]}>
             <Text style={s.h1}>Anak</Text>
-            <TombolIkon icon="plus" size={40} label="Tambah profil anak" onPress={() => navigation.navigate('TambahAnak')} />
+            <TombolLabel title="Tambah anak" onPress={() => navigation.navigate('TambahAnak')} />
           </View>
         )}
         ListEmptyComponent={(
-          <Empty pose="halo" text="Belum ada profil anak. Tambahkan dulu untuk mulai mencatat pertumbuhan."
+          <Empty pose="halo" text="Halo! Yuk kenalkan si kecil ke Jeje. Tambahkan profil anak untuk mulai memantau pertumbuhannya."
             action="Tambah Profil Anak" onAction={() => navigation.navigate('TambahAnak')} />
         )}
-        renderItem={({ item }) => (
-          <Card onPress={() => navigation.navigate('AnakDetail', { child: item })} style={[s.row, { gap: 12 }]}>
-            <Avatar name={item.name} size={48} tone={item.sex === 'L' ? 'blue' : 'red'} />
-            <View style={{ flex: 1 }}>
-              <Text style={s.h3}>{item.name}</Text>
-              <Text style={s.muted}>{jenisKelamin(item.sex)} · {usiaTeks(item.birth_date)}</Text>
-            </View>
-            <Icon name="chevron-right" size={20} color={C.muted} />
-          </Card>
-        )}
+        renderItem={({ item }) => {
+          const tema = temaUntuk(item);
+          return (
+            <Card onPress={() => navigation.navigate('AnakDetail', { child: item })}
+              style={[s.row, { gap: 12, backgroundColor: tema.bg, overflow: 'hidden' }]}>
+              <Bulatan size={110} color={tema.bulatan} opacity={0.4} style={{ right: -30, top: -40 }} />
+              <View style={{ width: 52, height: 52, borderRadius: 26, backgroundColor: tema.kotak, alignItems: 'center', justifyContent: 'center' }}>
+                {/* Pose sesuai status gizi terakhir; inisial selama pengukuran belum dimuat */}
+                {item.id in ukur ? <Maskot pose={poseUntukStatus(ukur[item.id])} size={48} />
+                  : <Text style={{ fontFamily: F.judul, fontSize: 17, color: TEKS_TEMA }}>{inisial(item.name)}</Text>}
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={[s.h3, { color: TEKS_TEMA }]}>{item.name}</Text>
+                <Text style={[s.muted, { color: TEKS_TEMA_LEMBUT }]}>{jenisKelamin(item.sex)} · {usiaTeks(item.birth_date)}</Text>
+              </View>
+              <Icon name="chevron-right" size={20} color={TEKS_TEMA} />
+            </Card>
+          );
+        }}
       />
     </Screen>
   );
@@ -365,6 +445,8 @@ export function AnakDetailScreen({ navigation, route }) {
   const hanyaBaca = role !== 'orang_tua';
   const awal = route.params.child;
   const [bagian, setBagian] = useState(route.params.bagian || 'tumbuh'); // tumbuh | jajan
+  const [pilihWarna, setPilihWarna] = useState(false);
+  const { temaUntuk } = useAnak();
   const fn = useCallback(async () => {
     try {
       const [anak, ukur] = await Promise.all([Api.getChild(auth.token, awal.id), Api.getMeasurements(auth.token, awal.id)]);
@@ -412,8 +494,9 @@ export function AnakDetailScreen({ navigation, route }) {
         ListHeaderComponent={(
           <View>
             {back}
-            <KartuAnak child={child} m={terbaru} ring={ring} pose="senang" usia={usiaBulanTeks(bulanSejak(child.birth_date))}
-              statKetiga={[String(ukur.length), 'Pengukuran']} />
+            <KartuAnak child={child} m={terbaru} ring={ring} usia={usiaBulanTeks(bulanSejak(child.birth_date))}
+              statKetiga={[String(ukur.length), 'Pengukuran']} onUbahWarna={hanyaBaca ? undefined : () => setPilihWarna(true)} />
+            {pilihWarna ? <LembarWarna child={child} onTutup={() => setPilihWarna(false)} /> : null}
             {hanyaBaca ? <InfoBox tone="blue" text="Kamu melihat data anak ini dalam mode hanya-baca." /> : null}
             {terbaru && terbaru.perlu_periksa ? (
               <InfoBox tone="orange" icon="alert"
@@ -437,24 +520,29 @@ export function AnakDetailScreen({ navigation, route }) {
             ) : null}
             {!hanyaBaca ? <AksiAnak child={child} navigation={navigation} /> : null}
             <View style={{ flexDirection: 'row', gap: 8, marginBottom: 16 }}>
-              <Chip besar label="Pertumbuhan" active={bagian === 'tumbuh'} onPress={() => setBagian('tumbuh')} />
-              <Chip besar label="Riwayat jajan" active={bagian === 'jajan'} onPress={() => setBagian('jajan')} />
+              <Chip besar label="Pertumbuhan" active={bagian === 'tumbuh'} onPress={() => setBagian('tumbuh')} style={{ flex: 1 }} />
+              <Chip besar label="Riwayat jajan" active={bagian === 'jajan'} onPress={() => setBagian('jajan')} style={{ flex: 1 }} />
             </View>
             {bagian === 'jajan' ? (
               <RiwayatJajan child={child} hanyaBaca={hanyaBaca} navigation={navigation} />
             ) : (
               <>
                 {ukur.length ? <GrafikPertumbuhan items={ukur} nama={child.name} /> : null}
-                <View style={[s.row, { justifyContent: 'space-between', marginBottom: 14, marginTop: 6 }]}>
-                  <Text style={s.h2}>Riwayat Pengukuran</Text>
-                  {!hanyaBaca ? <TombolIkon icon="plus" label="Tambah pengukuran" onPress={tambah} /> : null}
-                </View>
+                {!hanyaBaca ? (
+                  <Card style={{ padding: 16 }}>
+                    <Button title="Catat pertumbuhan di luar jadwal" variant="secondary" onPress={tambah} />
+                    <Text style={[s.small, { marginTop: 10, lineHeight: 17, textAlign: 'center' }]}>
+                      Untuk penimbangan di rumah atau di tempat lain. Pemeriksaan wajib tetap mengikuti jadwal di Agenda.
+                    </Text>
+                  </Card>
+                ) : null}
+                <Text style={[s.h2, { marginBottom: 14, marginTop: 6 }]}>Riwayat Pengukuran</Text>
               </>
             )}
           </View>
         )}
         ListEmptyComponent={bagian === 'tumbuh' ? (
-          <Empty pose="ukur" text="Belum ada data pengukuran." action={hanyaBaca ? undefined : 'Catat Pengukuran'} onAction={tambah} />
+          <Empty pose="ukur" text="Belum ada data pengukuran." />
         ) : null}
         ListFooterComponent={!hanyaBaca && bagian === 'tumbuh' ? (
           <View style={{ marginTop: 8, gap: 12 }}>
@@ -480,35 +568,22 @@ export function AnakDetailScreen({ navigation, route }) {
   );
 }
 
-// Tombol cepat dari detail anak (orang tua): kuis, jadwal pemeriksaan, home service, konsultasi
+// Menu cepat dari detail anak (orang tua): satu baris 4 menu, komponen yang sama dengan Beranda.
+// Anak yang sedang dibuka otomatis terisi (utils/menu.js MENU_ANAK).
 function AksiAnak({ child, navigation }) {
-  const aksi = [
-    { label: 'Buat jadwal', icon: 'calendar', tone: 'blue', onPress: () => navigation.navigate('BuatJadwal', { child }) },
-    { label: 'Dokter ke rumah', icon: 'home', tone: 'green', onPress: () => navigation.navigate('PesanHomeService', { child }) },
-    { label: 'Konsultasi', icon: 'mail', tone: 'orange', onPress: () => navigation.navigate('BukaKonsultasi', { child }) },
-    { label: 'Kuis Gizi', icon: 'check', tone: 'yellow', onPress: () => navigation.navigate('KuisGizi', { child }) },
-  ];
-  return (
-    <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10, marginBottom: 16 }}>
-      {aksi.map((a) => (
-        <Pressable key={a.label} onPress={a.onPress} accessibilityRole="button"
-          style={({ pressed }) => [s.row, s.shadowCard, {
-            gap: 8, paddingVertical: 8, paddingHorizontal: 12, borderRadius: 18, backgroundColor: C.white,
-          }, pressed && { opacity: 0.8 }]}>
-          <IconBox name={a.icon} tone={a.tone} size={32} iconSize={16} radius={10} />
-          <Text style={{ fontFamily: F.semibold, fontSize: 12, color: C.text }}>{a.label}</Text>
-        </Pressable>
-      ))}
-    </View>
-  );
+  const menu = MENU_ANAK.map((x) => ({ ...x, onPress: () => navigation.navigate(...tujuanMenu(x, child)) }));
+  return <MenuGrid item={menu} />;
 }
 
 // ---------- Catat pengukuran ----------
 export function TambahPengukuranScreen({ navigation, route }) {
   const { auth } = useAuth();
-  // Kalau ada "measurement", layar ini dipakai untuk mengubah pengukuran yang sudah ada
-  const { child, measurement: lama } = route.params;
+  // Kalau ada "measurement", layar ini dipakai untuk mengubah pengukuran yang sudah ada.
+  // jadwal (opsional): jadwal asal dari Detail Jadwal. Hanya jadwal wajib yang masih aktif yang dikirim
+  // sebagai appointment (jadwal menjadi selesai_mandiri); selain itu pencatatan bebas tanpa appointment.
+  const { child, measurement: lama, jadwal } = route.params;
   const ubah = Boolean(lama);
+  const appointmentId = ubah ? null : appointmentUntukUkur(jadwal);
   const [measuredAt, setMeasuredAt] = useState(ubah ? ymdKeDate(lama.measured_at) : awalHari());
   const [weight, setWeight] = useState(ubah ? koma(lama.weight_kg) : '');
   const [height, setHeight] = useState(ubah ? koma(lama.height_cm) : '');
@@ -516,7 +591,9 @@ export function TambahPengukuranScreen({ navigation, route }) {
   const [serverError, setServerError] = useState('');
   const [loading, setLoading] = useState(false);
   const bulan = bulanSejak(child.birth_date);
-  const bayi = bulan < 24;
+  // Posisi ukur (kontrak 1.4.1): bawaan sesuai umur, bisa diganti orang tua
+  const [posisi, setPosisi] = useState((ubah && lama.posisi_ukur) || posisiBawaan(bulan));
+  const catatanBedaPosisi = catatanPosisi(posisi, bulan);
 
   function validate() {
     const e = {};
@@ -541,15 +618,17 @@ export function TambahPengukuranScreen({ navigation, route }) {
     if (!validate()) return;
     setLoading(true);
     try {
-      const isi = { measuredAt: ymdLokal(measuredAt), weightKg: angka(weight), heightCm: angka(height) };
+      const isi = { measuredAt: ymdLokal(measuredAt), weightKg: angka(weight), heightCm: angka(height), posisiUkur: posisi };
       const hasil = ubah
         ? await Api.updateMeasurement(auth.token, lama.id, isi)
-        : await Api.createMeasurement(auth.token, { childId: child.id, ...isi });
-      navigation.replace('HasilPengukuran', { child, measurement: hasil });
+        : await Api.createMeasurement(auth.token, { childId: child.id, ...isi, appointmentId });
+      // baru: hanya pengukuran baru yang dirayakan (bukan hasil ubah)
+      navigation.replace('HasilPengukuran', { child, measurement: hasil, baru: !ubah });
     } catch (e) {
       if (e.fields) {
         const f = e.fields;
-        setErrors({ measuredAt: f.measured_at, weight: f.weight_kg, height: f.height_cm });
+        setErrors({ measuredAt: f.measured_at, weight: f.weight_kg, height: f.height_cm, posisi: f.posisi_ukur });
+        if (f.appointment) setServerError(f.appointment);
       } else setServerError(pesanUntukPengguna(e));
     } finally {
       setLoading(false);
@@ -574,17 +653,29 @@ export function TambahPengukuranScreen({ navigation, route }) {
             <Text style={s.muted}>{jenisKelamin(child.sex)} · {usiaBulanTeks(bulan)}</Text>
           </View>
         </Card>
+        {appointmentId ? (
+          <InfoBox tone="green" icon="calendar"
+            text="Hasil ini dicatat sebagai ukur mandiri untuk jadwal wajib, jadi jadwalnya ikut terpenuhi." />
+        ) : null}
         <KolomWaktu label="Tanggal pengukuran" mode="date" value={measuredAt} onChange={setMeasuredAt} error={errors.measuredAt}
           minimumDate={ymdKeDate(child.birth_date)} maximumDate={new Date()} />
         <View style={{ flexDirection: 'row', gap: 12 }}>
           <Field style={{ flex: 1 }} label="Berat badan (kg)" icon="scale" value={weight} onChangeText={setWeight}
             error={errors.weight} placeholder="contoh 11,2" keyboardType="decimal-pad" />
-          <Field style={{ flex: 1 }} label={bayi ? 'Panjang badan (cm)' : 'Tinggi badan (cm)'} icon="ruler" value={height}
+          <Field style={{ flex: 1 }} label={labelTinggi(posisi)} icon="ruler" value={height}
             onChangeText={setHeight} error={errors.height} placeholder="contoh 86" keyboardType="decimal-pad" />
         </View>
-        {bayi ? (
-          <InfoBox text="Untuk anak di bawah 2 tahun, ukur panjang badan dengan posisi berbaring." />
-        ) : null}
+        <Text style={s.label}>Posisi ukur</Text>
+        <View style={{ flexDirection: 'row', gap: 10, marginBottom: errors.posisi ? 4 : 12 }} accessibilityRole="radiogroup">
+          {POSISI_UKUR.map(([k, label]) => (
+            <Chip key={k} besar label={label} active={posisi === k} onPress={() => setPosisi(k)} style={{ flex: 1 }} />
+          ))}
+        </View>
+        {errors.posisi ? <Text style={[s.error, { marginTop: 0, marginBottom: 12 }]}>{errors.posisi}</Text> : null}
+        <InfoBox tone={catatanBedaPosisi ? 'orange' : 'blue'} icon="info"
+          text={catatanBedaPosisi || (posisi === 'berbaring'
+            ? 'Anak di bawah 2 tahun diukur panjang badannya dengan posisi berbaring.'
+            : 'Anak 2 tahun ke atas diukur tinggi badannya dengan posisi berdiri.')} />
         <Card style={{ padding: 18, marginBottom: 12 }}>
           <Text style={s.h3}>Yang dihitung otomatis</Text>
           <Poin teks="Usia saat pengukuran (bulan)" />
@@ -687,9 +778,12 @@ function KartuIndikator({ jenis, z, status }) {
 export function HasilPengukuranScreen({ navigation, route }) {
   const { auth, role } = useAuth();
   const hanyaBaca = role !== 'orang_tua';
-  const { child, measurement: m } = route.params;
+  const { child, measurement: m, baru } = route.params;
   const remaja = m.kelompok_usia === 'anak_remaja';
   const periksa = !!m.perlu_periksa;
+  // Perayaan hanya untuk pengukuran baru dengan semua status normal; kalau tidak normal, pesan tenang saja
+  const rayakan = Boolean(baru) && !periksa && !hanyaBaca;
+  const koreksi = infoKoreksi(m);
   const namaDepan = String(child.name || '').split(/\s+/)[0];
   const [menghapus, setMenghapus] = useState(false);
 
@@ -735,9 +829,9 @@ export function HasilPengukuranScreen({ navigation, route }) {
               <View style={{ position: 'absolute', left: 62, top: 150, width: 10, height: 5, borderRadius: 3, backgroundColor: '#3B82E0', transform: [{ rotate: '-40deg' }] }} />
             </>
           )}
-          <Maskot pose={periksa ? 'sedih' : 'senang'} size={100} />
+          <Maskot pose={periksa ? 'berpikir' : 'senang'} size={100} />
           <Text style={{ fontFamily: F.judul, fontSize: 20, lineHeight: 26, color: C.text, textAlign: 'center', marginTop: 8 }}>
-            {periksa ? `${namaDepan} perlu diperiksa` : `Yeay! ${namaDepan} tumbuh sesuai standar 🎉`}
+            {periksa ? `Yuk periksakan ${namaDepan}` : `Yeay! ${namaDepan} tumbuh sesuai standar 🎉`}
           </Text>
           <Text style={[s.muted, { textAlign: 'center', marginTop: 6 }]}>
             Diukur {tglIndo(m.measured_at)} · usia {usiaBulanTeks(m.age_months)}
@@ -748,8 +842,9 @@ export function HasilPengukuranScreen({ navigation, route }) {
               <Text style={s.statLabel}>Berat</Text>
             </View>
             <View style={[s.stat, { backgroundColor: C.white }]}>
-              <Text style={s.statValue}>{koma(m.height_cm)} cm</Text>
-              <Text style={s.statLabel}>Tinggi</Text>
+              {/* Kontrak 1.4.1: tinggi terkoreksi posisi ukur (dipakai server untuk TB/U dan IMT) */}
+              <Text style={s.statValue}>{koma(koreksi ? koreksi.tinggi : m.height_cm)} cm</Text>
+              <Text style={s.statLabel}>{koreksi ? 'Tinggi terkoreksi' : 'Tinggi'}</Text>
             </View>
             {remaja ? (
               <View style={[s.stat, { backgroundColor: C.white }]}>
@@ -758,13 +853,18 @@ export function HasilPengukuranScreen({ navigation, route }) {
               </View>
             ) : null}
           </View>
+          {koreksi ? (
+            <Text style={[s.small, { textAlign: 'center', marginTop: 8 }]}>
+              {koreksi.catatan}. Hasil ukur asli {koma(m.height_cm)} cm.
+            </Text>
+          ) : null}
         </View>
         {indikatorUntuk(m).map((k) => (
           <KartuIndikator key={k} jenis={k} z={m[`z_${k}`]} status={m[`status_${k}`]} />
         ))}
         {periksa ? (
-          <InfoBox tone="orange" icon="alert"
-            text="Ada indikator di luar kategori normal. Periksakan anak ke posyandu, puskesmas, atau dokter untuk penilaian lebih lanjut." />
+          <InfoBox tone="orange" icon="info"
+            text="Tidak perlu panik. Ada hasil yang berada di luar kategori normal, jadi sebaiknya anak diperiksa di posyandu, puskesmas, atau dokter supaya tenaga kesehatan bisa menilai lebih lanjut." />
         ) : (
           <InfoBox tone="blue" text="Ukur lagi bulan depan di posyandu atau puskesmas, supaya grafiknya tetap terpantau." />
         )}
@@ -784,6 +884,7 @@ export function HasilPengukuranScreen({ navigation, route }) {
           </>
         ) : null}
       </ScrollView>
+      <Perayaan tampil={rayakan} />
     </Screen>
   );
 }

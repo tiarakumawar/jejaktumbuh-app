@@ -3,6 +3,7 @@ import React, { useState } from 'react';
 import { KeyboardAvoidingView, Platform, Pressable, ScrollView, Text, View } from 'react-native';
 import { useAuth } from '../context/AuthContext';
 import { pesanUntukPengguna } from '../utils/pesanError';
+import { teksAjakMasuk } from '../utils/menu';
 import { Icon } from '../components/icons';
 import { AppBar, Bubble, Button, C, Card, Dekor, F, Field, InfoBox, Maskot, Screen, s } from '../components/ui';
 
@@ -97,7 +98,8 @@ export function LoginScreen({ navigation }) {
 
   return (
     <Shell hiasan={<HiasanMasuk />}>
-      <View style={{ alignItems: 'center', paddingTop: 14 }}>
+      {navigation.canGoBack() ? <AppBar title="" onBack={() => navigation.goBack()} /> : null}
+      <View style={{ alignItems: 'center', paddingTop: navigation.canGoBack() ? 0 : 14 }}>
         <Maskot pose="halo" size={140} />
         <Text style={{ fontFamily: F.judul, fontSize: 36, color: C.text, marginTop: 4 }}>JejakTumbuh</Text>
         <Text style={[s.muted, { fontSize: 14, lineHeight: 21, textAlign: 'center', marginTop: 6 }]}>
@@ -115,7 +117,7 @@ export function LoginScreen({ navigation }) {
       </Card>
       <Button title="Masuk  →" onPress={submit} loading={loading} />
       <TautanBawah teks="Belum punya akun?" aksi="Daftar dulu" onPress={() => navigation.navigate('Register')} />
-      <TautanBawah teks="Mau cek jajanan dulu?" aksi="Cek jajanan tanpa masuk" onPress={() => navigation.navigate('CekJajan')} />
+      <TautanBawah teks="Mau lihat-lihat dulu?" aksi="Lanjut tanpa masuk" onPress={() => navigation.navigate('BerandaTamu')} />
     </Shell>
   );
 }
@@ -189,7 +191,26 @@ export function RegisterScreen({ navigation }) {
         <Bubble text="Yuk mulai catat! 🌱" />
       </View>
       <Button title="Daftar" onPress={submit} loading={loading} />
-      <TautanBawah teks="Sudah punya akun?" aksi="Masuk" onPress={() => navigation.goBack()} />
+      <TautanBawah teks="Sudah punya akun?" aksi="Masuk" onPress={() => navigation.navigate('Login')} />
+    </Shell>
+  );
+}
+
+// Fitur yang butuh akun dibuka oleh tamu: tampilkan ajakan masuk, bukan pesan error.
+// Didaftarkan di App.js dengan nama layar yang sama dengan layar aslinya (lihat FITUR_BUTUH_AKUN).
+export function AjakMasukScreen({ navigation, route }) {
+  return (
+    <Shell>
+      <AppBar title="Masuk dulu, yuk" onBack={() => navigation.goBack()} />
+      <View style={{ alignItems: 'center', marginTop: 12 }}>
+        <Maskot pose="halo" size={130} />
+        <Text style={[s.h2, { textAlign: 'center', marginTop: 12 }]}>Fitur ini butuh akun</Text>
+        <Text style={[s.body, { textAlign: 'center', color: C.muted, marginTop: 8, marginBottom: 24 }]}>
+          {teksAjakMasuk(route.name)}
+        </Text>
+      </View>
+      <Button title="Masuk" onPress={() => navigation.navigate('Login')} style={{ marginBottom: 12 }} />
+      <Button title="Daftar Akun Baru" variant="secondary" onPress={() => navigation.navigate('Register')} />
     </Shell>
   );
 }

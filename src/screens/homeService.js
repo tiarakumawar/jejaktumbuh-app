@@ -11,9 +11,7 @@ import {
   aksiDokterHome, bisaBatalHome, bisaBayarHome, infoStatus, METODE_BAYAR, STATUS_BAYAR, STATUS_HOME,
 } from '../utils/status';
 import { Icon } from '../components/icons';
-import {
-  AppBar, Button, C, Card, Chip, Empty, ErrorBox, F, Field, IconBox, InfoBox, Loading, Screen, s,
-} from '../components/ui';
+import { AppBar, Button, C, Card, Chip, Empty, ErrorBox, F, Field, IconBox, InfoBox, Loading, Screen, s, useIsiTab } from '../components/ui';
 import { KolomWaktu, RingkasanWaktu } from '../components/pemilihWaktu';
 import { BarisInfo, FormShell, PesanForm, PilihAnak, useMuatFokus } from '../components/formulir';
 
@@ -43,22 +41,22 @@ export function KartuHomeService({ item, onPress, untukDokter }) {
 }
 
 // Daftar pesanan orang tua (bagian dari tab Agenda)
-export function DaftarHomeService({ navigation, header }) {
+export function DaftarHomeService({ navigation, header, kosong, pose }) {
+  const isiTab = useIsiTab(); // jarak bawah setinggi tab bar
   const { auth } = useAuth();
   const fn = useCallback(() => Api.getHomeVisits(auth.token), [auth.token]);
   const { data, error, refreshing, reload } = useMuatFokus(fn);
   return (
     <Screen>
       <FlatList
-        contentContainerStyle={s.tabContent}
+        contentContainerStyle={isiTab}
         data={data || []}
         keyExtractor={(h) => h.id}
         ListHeaderComponent={header}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={reload} />}
         ListEmptyComponent={error && !data ? <ErrorBox message={error} onRetry={reload} />
           : !data ? <Loading />
-            : <Empty icon="home" text="Belum ada pesanan home service. Pesan dokter untuk datang ke rumah."
-              action="Pesan Dokter ke Rumah" onAction={() => navigation.navigate('PesanHomeService')} />}
+            : <Empty pose={pose || 'halo'} text={kosong} />}
         renderItem={({ item }) => <KartuHomeService item={item} onPress={() => navigation.navigate('HomeServiceDetail', { id: item.id })} />}
       />
     </Screen>
@@ -128,17 +126,15 @@ export function PesanHomeServiceScreen({ navigation, route }) {
           <Field label="Alamat lengkap" icon="home" value={address} multiline
             onChangeText={(t) => { setAddress(t); hapusError('address'); }} error={errors.address}
             placeholder="Jalan, nomor rumah, RT/RW" hint="Alamat lengkap baru terlihat dokter setelah ia menerima pesananmu." />
-          <View style={{ flexDirection: 'row', gap: 12 }}>
-            <KolomWaktu style={{ flex: 3 }} label="Tanggal" mode="date" value={tanggal} minimumDate={awalHari()} error={errors.tanggal}
-              onChange={(d) => { setTanggal(d); hapusError('tanggal'); hapusError('jam'); }} />
-            <KolomWaktu style={{ flex: 2 }} label="Jam" mode="time" value={jam} error={errors.jam}
-              onChange={(d) => { setJam(d); hapusError('jam'); }} />
-          </View>
+          <KolomWaktu label="Tanggal" mode="date" value={tanggal} minimumDate={awalHari()} error={errors.tanggal}
+            onChange={(d) => { setTanggal(d); hapusError('tanggal'); hapusError('jam'); }} />
+          <KolomWaktu label="Jam" mode="time" value={jam} error={errors.jam}
+            onChange={(d) => { setJam(d); hapusError('jam'); }} />
           <RingkasanWaktu teks={waktu ? formatTanggalJam(waktu) : ''} />
           <Field label="Keluhan" icon="edit" value={complaint} maxLength={1000} multiline
             onChangeText={(t) => { setComplaint(t); hapusError('complaint'); }} error={errors.complaint} placeholder="Contoh: demam 2 hari" />
           <InfoBox text="Biaya kunjungan ditentukan dokter saat menerima pesanan. Kamu bisa membatalkan selama pesanan belum diterima." />
-          <PesanForm teks={serverError} />
+          <PesanForm teks={serverError} onRetry={simpan} memuat={loading} />
           <Button title="Kirim Pesanan" onPress={simpan} loading={loading} />
         </>
       ) : null}
@@ -167,7 +163,7 @@ function BayarSimulasi({ h, onBayar, proses }) {
       <Text style={s.label}>Pilih metode</Text>
       <View style={{ gap: 8, marginBottom: 6 }}>
         {Object.entries(METODE_BAYAR).map(([k, v]) => (
-          <Chip besar key={k} label={v} active={metode === k} onPress={() => { setMetode(k); setErr(''); }} />
+          <Chip besar key={k} label={v} active={metode === k} onPress={() => { setMetode(k); setErr(''); }} style={{ alignSelf: 'stretch' }} />
         ))}
       </View>
       {err ? <Text style={s.error}>{err}</Text> : null}
@@ -287,11 +283,11 @@ export function HomeServiceDetailScreen({ navigation, route }) {
               </View>
             ) : null}
             {aksiDokter.includes('ditolak') || aksiDokter.includes('selesai') ? (
-              <Field label="Catatan (boleh kosong)" icon="edit" value={catatan} onChangeText={setCatatan}
+              <Field label="Catatan (boleh kosong)" icon="edit" value={catatan} onChangeText={setCatatan} multiline maxLength={1000}
                 placeholder={aksiDokter.includes('selesai') ? 'Contoh: anak diberi obat penurun panas' : 'Contoh: di luar jangkauan'} />
             ) : null}
             {aksiDokter.includes('selesai') ? (
-              <Button title="Tandai Selesai" loading={proses === 'selesai'}
+              <Button title="Tandai Selesai" loading={proses === 'selesai'} style={{ marginBottom: 12 }}
                 onPress={() => tanya('Tandai selesai?', '', 'Ya', () => jalankan('selesai', () => Api.finishHomeVisit(auth.token, id, catatan.trim())))} />
             ) : null}
             {aksiDokter.includes('ditolak') ? (

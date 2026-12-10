@@ -2,9 +2,10 @@
 import { afterEach, beforeEach, test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  errorJaringan, errorJejakTumbuh, errorMitra, PESAN, pesanServerLayak, pesanUntukPengguna,
+  errorJaringan, errorJejakTumbuh, errorMitra, PESAN, pesanServerLayak, pesanUntukPengguna, rapikanPesanServer,
 } from '../src/utils/pesanError.js';
 import * as Api from '../src/services/ApiService.js';
+import { konsulBelumDibalas, konsulSudahDibalas } from '../src/utils/konsultasi.js';
 
 globalThis.__SENYAP_LOG__ = true; // jangan penuhi output tes dengan log debugging
 
@@ -173,4 +174,32 @@ test('timeout dan tidak ada koneksi lewat ApiService', async () => {
 test('respons 204 (hapus) berhasil tanpa isi', async () => {
   globalThis.fetch = async () => ({ ok: true, status: 204, text: async () => '' });
   assert.equal(await Api.deleteChild('t', 'x'), null);
+});
+
+// ---------- Kontrak backend 1.4.0 ----------
+test('konsultasi atau home service tanpa dokter: pesan ramah, bukan nama kolom teknis', () => {
+  for (const m of ['Pilih dokter (doctor) untuk konsultasi.', 'Pilih dokter (assigned_doctor) untuk home service.']) {
+    const e = errorJejakTumbuh(400, { status: 400, message: m, data: {} });
+    assert.equal(e.message, PESAN.perluPilihDokter);
+    assert.equal(e.kode, 'perlu_dokter');
+    assert.doesNotMatch(e.message, /\(|doctor|\d{3}/);
+  }
+});
+
+test('nama kolom dalam kurung dibuang dari pesan server', () => {
+  assert.equal(rapikanPesanServer('Pilih layanan (service) untuk jadwal pemeriksaan.'), 'Pilih layanan untuk jadwal pemeriksaan.');
+  assert.equal(rapikanPesanServer('Isi alamat kasar (area), misalnya kelurahan.'), 'Isi alamat kasar, misalnya kelurahan.');
+  assert.equal(rapikanPesanServer('Batas 10% (WHO) tetap.'), 'Batas 10% (WHO) tetap.');
+  const e = errorJejakTumbuh(400, { message: 'Pilih layanan (service) untuk jadwal pemeriksaan.' });
+  assert.equal(e.message, 'Pilih layanan untuk jadwal pemeriksaan.');
+});
+
+test('filter konsultasi dokter cocok untuk kontrak lama dan 1.4.0', () => {
+  const saya = 'd1';
+  assert.ok(konsulBelumDibalas({ status: 'terbuka', doctor: '' }, saya)); // kontrak lama
+  assert.ok(konsulBelumDibalas({ status: 'terbuka', doctor: 'd1' }, saya)); // 1.4.0: dipilih orang tua
+  assert.ok(!konsulBelumDibalas({ status: 'terbuka', doctor: 'd2' }, saya));
+  assert.ok(konsulSudahDibalas({ status: 'ditangani', doctor: 'd1' }, saya));
+  assert.ok(konsulSudahDibalas({ status: 'ditutup', doctor: 'd1' }, saya));
+  assert.ok(!konsulSudahDibalas({ status: 'terbuka', doctor: 'd1' }, saya));
 });

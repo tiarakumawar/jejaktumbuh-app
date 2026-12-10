@@ -2,7 +2,7 @@
 // Tidak realtime: tarik ke bawah untuk melihat balasan baru.
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
-  Alert, FlatList, KeyboardAvoidingView, Platform, Pressable, RefreshControl, Text, TextInput, View,
+  Alert, FlatList, KeyboardAvoidingView, Platform, Pressable, RefreshControl, Text, View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as Api from '../services/ApiService';
@@ -13,7 +13,8 @@ import { teksWaktuServer } from '../utils/waktu';
 import { bisaBalasKonsul, bisaTutupKonsul, infoStatus, STATUS_KONSUL } from '../utils/status';
 import { Icon } from '../components/icons';
 import {
-  AppBar, Button, C, Card, Chip, Empty, ErrorBox, F, Field, IconBox, InfoBox, Loading, Screen, s,
+  AppBar, Button, C, Card, Chip, Empty, ErrorBox, F, Field, IconBox, InfoBox, KolomPanjang, Loading, Screen, s,
+  useIsiTab,
 } from '../components/ui';
 import { FormShell, PesanForm, PilihAnak, useMuatFokus } from '../components/formulir';
 
@@ -36,22 +37,22 @@ export function KartuKonsultasi({ item, onPress }) {
 }
 
 // Daftar konsultasi orang tua (bagian dari tab Agenda)
-export function DaftarKonsultasi({ navigation, header }) {
+export function DaftarKonsultasi({ navigation, header, kosong, pose }) {
+  const isiTab = useIsiTab(); // jarak bawah setinggi tab bar
   const { auth } = useAuth();
   const fn = useCallback(() => Api.getConsultations(auth.token), [auth.token]);
   const { data, error, refreshing, reload } = useMuatFokus(fn);
   return (
     <Screen>
       <FlatList
-        contentContainerStyle={s.tabContent}
+        contentContainerStyle={isiTab}
         data={data || []}
         keyExtractor={(k) => k.id}
         ListHeaderComponent={header}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={reload} />}
         ListEmptyComponent={error && !data ? <ErrorBox message={error} onRetry={reload} />
           : !data ? <Loading />
-            : <Empty icon="mail" text="Belum ada konsultasi. Tanyakan hal tentang anak ke dokter, balasannya bisa dibaca nanti."
-              action="Buka Konsultasi" onAction={() => navigation.navigate('BukaKonsultasi')} />}
+            : <Empty pose={pose || 'berpikir'} text={kosong} />}
         renderItem={({ item }) => <KartuKonsultasi item={item} onPress={() => navigation.navigate('KonsultasiDetail', { id: item.id })} />}
       />
     </Screen>
@@ -103,14 +104,11 @@ export function BukaKonsultasiScreen({ navigation, route }) {
         <>
           <Field label="Topik" icon="edit" value={topic} onChangeText={setTopic} maxLength={100} error={errors.topic}
             placeholder="Contoh: nafsu makan" />
-          <Text style={s.label}>Pertanyaan</Text>
-          <TextInput value={question} onChangeText={setQuestion} multiline maxLength={2000} placeholder="Contoh: anak susah makan sayur, bagaimana caranya?"
-            placeholderTextColor={C.muted} textAlignVertical="top"
-            style={[s.field, { height: 140, paddingTop: 14, fontFamily: F.regular, fontSize: 14, color: C.text }, errors.question && { borderColor: C.danger }]} />
-          {errors.question ? <Text style={s.error}>{errors.question}</Text> : <Text style={s.hint}>{question.length}/2000</Text>}
-          <InfoBox style={{ marginTop: 16 }}
+          <KolomPanjang label="Pertanyaan" icon="mail" value={question} onChangeText={setQuestion} maxLength={2000} baris={5}
+            placeholder="Contoh: anak susah makan sayur, bagaimana caranya?" error={errors.question} hint={`${question.length}/2000`} />
+          <InfoBox
             text="Konsultasi tidak langsung dijawab. Dokter akan membalas saat sempat; buka lagi konsultasi ini untuk melihat balasannya. Untuk keadaan darurat, segera ke fasilitas kesehatan terdekat." />
-          <PesanForm teks={serverError} />
+          <PesanForm teks={serverError} onRetry={kirim} memuat={loading} />
           <Button title="Kirim Pertanyaan" onPress={kirim} loading={loading} />
         </>
       ) : null}
@@ -247,10 +245,9 @@ export function KonsultasiDetailScreen({ navigation, route }) {
             {akanMengambil ? (
               <Text style={[s.small, { marginBottom: 6 }]}>Balasan pertamamu akan mengambil konsultasi ini, sehingga dokter lain tidak bisa membalas.</Text>
             ) : null}
-            <View style={[s.row, { gap: 10 }]}>
-              <TextInput value={balasan} onChangeText={setBalasan} placeholder="Tulis balasan..." placeholderTextColor={C.muted}
-                multiline maxLength={2000}
-                style={[s.field, { flex: 1, height: undefined, minHeight: 48, maxHeight: 120, paddingVertical: 10, fontFamily: F.regular, fontSize: 14, color: C.text }]} />
+            <View style={[s.row, { gap: 10, alignItems: 'flex-end' }]}>
+              <KolomPanjang icon="mail" value={balasan} onChangeText={setBalasan} placeholder="Tulis balasan..." maxLength={2000}
+                barisMaks={5} accessibilityLabel="Tulis balasan" style={{ flex: 1, marginBottom: 0 }} />
               <Pressable onPress={kirim} disabled={mengirim || !balasan.trim()} accessibilityRole="button"
                 accessibilityLabel={akanMengambil ? 'Ambil dan kirim' : 'Kirim balasan'}
                 style={({ pressed }) => [{

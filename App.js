@@ -1,5 +1,6 @@
 // JejakTumbuh: aplikasi pemantauan tumbuh kembang anak
-// Navigasi: Stack (login, detail, form) + Bottom Tab yang berbeda per peran akun:
+// Tamu (belum login): beranda tamu, artikel, fasilitas, Cek Jajanan, Kuis Gizi, Masuk, Daftar.
+// Navigasi setelah login: Stack (detail, form) + Bottom Tab yang berbeda per peran akun:
 // - orang tua: Beranda, Anakku, Fasilitas, Agenda, Akun
 // - petugas:   Jadwal, Layanan, Anak, Akun
 // - dokter:    Home Service, Konsultasi, Pasien, Akun
@@ -16,11 +17,12 @@ import {
 import { Fredoka_600SemiBold, Fredoka_700Bold } from '@expo-google-fonts/fredoka';
 import { AuthProvider, useAuth } from './src/context/AuthContext';
 import { AnakProvider } from './src/context/AnakContext';
-import { LoginScreen, RegisterScreen } from './src/screens/auth';
+import { AjakMasukScreen, LoginScreen, RegisterScreen } from './src/screens/auth';
+import { FITUR_BUTUH_AKUN } from './src/utils/menu';
 import { CekJajanScreen, SimpanJajanScreen } from './src/screens/jajan';
 import { KuisGiziScreen } from './src/screens/kuis';
 import {
-  ArtikelDetailScreen, ArtikelScreen, BerandaScreen, FasilitasDetailScreen, FasilitasScreen,
+  ArtikelDetailScreen, ArtikelScreen, BerandaScreen, BerandaTamuScreen, FasilitasDetailScreen, FasilitasScreen,
 } from './src/screens/info';
 import {
   AnakDetailScreen, AnakkuScreen, HasilPengukuranScreen, TambahAnakScreen, TambahPengukuranScreen,
@@ -34,7 +36,7 @@ import {
 } from './src/screens/petugas';
 import { HomeDokterScreen, KonsulDokterScreen, PasienScreen } from './src/screens/dokter';
 import { Icon } from './src/components/icons';
-import { C, F, Loading, s } from './src/components/ui';
+import { C, F, Loading, TAB_BAR, posisiTabBar, s } from './src/components/ui';
 
 const Stack = createNativeStackNavigator();
 const Tab = createBottomTabNavigator();
@@ -72,8 +74,8 @@ function TabBar({ state, navigation }) {
   const ukuran = banyak ? 40 : 44;
   return (
     <View style={[{
-      position: 'absolute', left: banyak ? 14 : 20, right: banyak ? 14 : 20, bottom: Math.max(insets.bottom, 12) + 12,
-      height: 68, borderRadius: 34, backgroundColor: C.white, paddingHorizontal: banyak ? 10 : 12,
+      position: 'absolute', left: banyak ? 14 : 20, right: banyak ? 14 : 20, bottom: posisiTabBar(insets.bottom),
+      height: TAB_BAR.tinggi, borderRadius: 34, backgroundColor: C.white, paddingHorizontal: banyak ? 10 : 12,
       flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
     }, s.shadowCard]}>
       {state.routes.map((route, i) => {
@@ -110,7 +112,8 @@ function Tabs() {
   const { role } = useAuth();
   const daftar = TAB_PERAN[role] || TAB_PERAN.orang_tua;
   return (
-    <Tab.Navigator key={role} tabBar={(p) => <TabBar {...p} />} screenOptions={{ headerShown: false }}>
+    // backBehavior firstRoute: tombol kembali Android dari tab mana pun pulang ke tab pertama (Beranda untuk orang tua)
+    <Tab.Navigator key={role} backBehavior="firstRoute" tabBar={(p) => <TabBar {...p} />} screenOptions={{ headerShown: false }}>
       {daftar.map((nama) => <Tab.Screen key={nama} name={nama} component={TAB[nama].component} />)}
     </Tab.Navigator>
   );
@@ -147,9 +150,18 @@ function Root() {
         </>
       ) : (
         <>
+          {/* Tamu: beranda khusus tamu dengan fitur yang tidak butuh akun */}
+          <Stack.Screen name="BerandaTamu" component={BerandaTamuScreen} />
           <Stack.Screen name="Login" component={LoginScreen} />
           <Stack.Screen name="Register" component={RegisterScreen} />
+          <Stack.Screen name="Artikel" component={ArtikelScreen} />
+          <Stack.Screen name="ArtikelDetail" component={ArtikelDetailScreen} />
+          <Stack.Screen name="Fasilitas" component={FasilitasScreen} initialParams={{ kembali: true }} />
+          <Stack.Screen name="FasilitasDetail" component={FasilitasDetailScreen} />
           <Stack.Screen name="CekJajan" component={CekJajanScreen} />
+          <Stack.Screen name="KuisGizi" component={KuisGiziScreen} />
+          {/* Layar yang butuh akun diganti ajakan masuk */}
+          {Object.keys(FITUR_BUTUH_AKUN).map((nama) => <Stack.Screen key={nama} name={nama} component={AjakMasukScreen} />)}
         </>
       )}
     </Stack.Navigator>

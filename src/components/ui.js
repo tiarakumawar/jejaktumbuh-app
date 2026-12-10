@@ -1,11 +1,14 @@
 // Komponen tampilan yang dipakai ulang di banyak layar.
 // Warna, huruf, dan ukuran mengikuti desain Figma "JejakTumbuh v2 (Fun)" (frame Komponen v2).
 import React from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Animated, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { SvgXml } from 'react-native-svg';
 import { Icon } from './icons';
-import { DEKOR, MASKOT } from './aset';
+import { DEKOR } from './aset';
+import { SEMUA_POSE } from './maskotPose';
+import { Ilustrasi, LatarGumpalan } from './ilustrasi';
+import { TekanMemantul, gayaMuncul, useMunculBergantian } from './gerak';
 
 export const C = {
   primary: '#FFB938',      // kuning: tombol utama, tab aktif, chip aktif
@@ -71,7 +74,7 @@ export function inisial(nama) {
 export function Maskot({ pose = 'halo', size = 100, style }) {
   return (
     <View style={[{ width: size, height: size }, style]} pointerEvents="none">
-      <SvgXml xml={MASKOT[pose] || MASKOT.halo} width={size} height={size} />
+      <SvgXml xml={SEMUA_POSE[pose] || SEMUA_POSE.halo} width={size} height={size} />
     </View>
   );
 }
@@ -104,6 +107,20 @@ export function Bubble({ text, style }) {
 }
 
 // Wadah layar: latar krem dan jarak aman dari status bar
+// Ukuran tab bar melayang (App.js). Konten layar bertab diberi jarak bawah setinggi tab bar + jaraknya
+// dari tepi bawah (ikut safe area) + sedikit ruang, supaya isi paling bawah tidak tertutup saat digulir.
+export const TAB_BAR = { tinggi: 68, jarakBawah: 12, ruang: 24 };
+export const posisiTabBar = (insetBawah) => Math.max(insetBawah, 12) + TAB_BAR.jarakBawah;
+export function useJarakBawahTab() {
+  const insets = useSafeAreaInsets();
+  return posisiTabBar(insets.bottom) + TAB_BAR.tinggi + TAB_BAR.ruang;
+}
+// Gaya contentContainerStyle untuk ScrollView/FlatList di layar bertab
+export function useIsiTab() {
+  const bawah = useJarakBawahTab();
+  return [s.tabContent, { paddingBottom: bawah }];
+}
+
 export function Screen({ children, style }) {
   const insets = useSafeAreaInsets();
   return <View style={[s.screen, { paddingTop: insets.top }, style]}>{children}</View>;
@@ -155,7 +172,9 @@ export function Button({ title, onPress, variant = 'primary', loading, disabled,
 
 // Kolom isian dengan label, ikon, dan pesan error/petunjuk di bawahnya.
 // soft: latar krem tanpa garis (dipakai di dalam kartu putih, misalnya layar Masuk)
+// multiline: otomatis memakai KolomPanjang supaya semua isian banyak baris tampil sama.
 export function Field({ label, icon, error, hint, style, right, soft, ...props }) {
+  if (props.multiline) return <KolomPanjang label={label} icon={icon} error={error} hint={hint} style={style} soft={soft} {...props} />;
   return (
     <View style={[{ marginBottom: 16 }, style]}>
       {label ? <Text style={s.label}>{label}</Text> : null}
@@ -165,6 +184,103 @@ export function Field({ label, icon, error, hint, style, right, soft, ...props }
         {right}
       </View>
       {error ? <Text style={s.error}>{error}</Text> : hint ? <Text style={s.hint}>{hint}</Text> : null}
+    </View>
+  );
+}
+
+// Kolom isian banyak baris (alamat, keluhan, catatan, pesan).
+// Ikon sejajar baris pertama, padding atas sama dengan bawah, tinggi minimal `baris` baris,
+// lalu memanjang mengikuti isi sampai `barisMaks` baris (setelah itu bisa digulir).
+const TINGGI_BARIS = 22;
+const PADDING_KOLOM = 14;
+export function KolomPanjang({ label, icon, error, hint, style, soft, baris = 3, barisMaks = 8, inputStyle, right, ...props }) {
+  return (
+    <View style={[{ marginBottom: 16 }, style]}>
+      {label ? <Text style={s.label}>{label}</Text> : null}
+      <View style={[s.field, s.fieldPanjang, soft && s.fieldSoft, error && { borderColor: C.danger, borderWidth: 1.5 }]}>
+        {icon ? (
+          <View style={{ height: TINGGI_BARIS, justifyContent: 'center' }}>
+            <Icon name={icon} size={22} color={C.text} />
+          </View>
+        ) : null}
+        <TextInput
+          placeholderTextColor={C.muted}
+          multiline
+          textAlignVertical="top"
+          scrollEnabled
+          style={[s.fieldInputPanjang, { minHeight: TINGGI_BARIS * baris, maxHeight: TINGGI_BARIS * barisMaks }, inputStyle]}
+          {...props}
+        />
+        {right}
+      </View>
+      {error ? <Text style={s.error}>{error}</Text> : hint ? <Text style={s.hint}>{hint}</Text> : null}
+    </View>
+  );
+}
+
+// Grid tombol aksi 2 kolom: semua kotak sama lebar dan tinggi, ikon di kiri dan teks di kanan
+// sejajar di tengah, teks paling banyak 2 baris. Dipakai di detail anak dan menu Beranda.
+// aksi: [{ label, icon, tone, onPress }]
+export function GridAksi({ aksi, kolom = 2, tinggi = 64, style }) {
+  const barisan = [];
+  for (let i = 0; i < aksi.length; i += kolom) barisan.push(aksi.slice(i, i + kolom));
+  return (
+    <View style={[{ gap: 10, marginBottom: 16 }, style]}>
+      {barisan.map((isi, b) => (
+        <View key={b} style={{ flexDirection: 'row', gap: 10 }}>
+          {isi.map((a) => (
+            <Pressable key={a.label} onPress={a.onPress} accessibilityRole="button" accessibilityLabel={a.label}
+              style={({ pressed }) => [s.row, s.shadowCard, {
+                flex: 1, height: tinggi, gap: 10, paddingHorizontal: 12, borderRadius: 20, backgroundColor: C.white,
+              }, pressed && { opacity: 0.8 }]}>
+              <IconBox name={a.icon} tone={a.tone} size={38} iconSize={19} radius={12} />
+              <Text style={{ flex: 1, fontFamily: F.semibold, fontSize: 13, lineHeight: 17, color: C.text }} numberOfLines={2}>
+                {a.label}
+              </Text>
+            </Pressable>
+          ))}
+          {/* pengisi supaya kotak di baris terakhir tetap selebar kotak lain */}
+          {Array.from({ length: kolom - isi.length }).map((_, i) => <View key={`kosong${i}`} style={{ flex: 1 }} />)}
+        </View>
+      ))}
+    </View>
+  );
+}
+
+// Menu utama Beranda (orang tua dan tamu): SATU baris, kolom sama lebar, tanpa kartu dan teks keterangan.
+// Tiap menu: ilustrasi (ilustrasi.js) di atas latar gumpalan pastel yang sedikit miring, label pendek di bawah,
+// stiker "Baru" opsional. Saat layar dibuka, menu muncul bergantian sambil memantul; saat ditekan,
+// mengecil sedikit lalu kembali dengan getar halus (gerak.js).
+// item: [{ label, ilustrasi, tone, rotasi, varian, baru, onPress }]
+export function MenuGrid({ item, style }) {
+  const muncul = useMunculBergantian(item.length);
+  return (
+    <View style={[{ flexDirection: 'row', marginBottom: 20 }, style]}>
+      {item.map((m, i) => (
+        <Animated.View key={m.label} style={[{ flex: 1 }, gayaMuncul(muncul[i])]}>
+          <TekanMemantul onPress={m.onPress} accessibilityLabel={m.baru ? `${m.label}, baru` : m.label}
+            style={{ alignItems: 'center', paddingTop: 8, paddingBottom: 4, minHeight: 100 }}>
+            <View style={{ width: 64, height: 64, alignItems: 'center', justifyContent: 'center' }}>
+              <LatarGumpalan warna={(NADA[m.tone] || NADA.yellow).bg} size={60} rotasi={m.rotasi || 0} varian={m.varian || 0}
+                style={{ position: 'absolute', left: 2, top: 4 }} />
+              {/* ilustrasi sedikit keluar dari latar ke atas */}
+              <Ilustrasi nama={m.ilustrasi} size={58} style={{ position: 'absolute', left: 3, top: -6 }} />
+              {m.baru ? (
+                <View style={{
+                  position: 'absolute', right: -10, top: -6, backgroundColor: C.dangerBtnText, borderRadius: 8,
+                  paddingHorizontal: 6, paddingVertical: 1, transform: [{ rotate: '12deg' }],
+                }}>
+                  <Text style={{ fontFamily: F.bold, fontSize: 9, lineHeight: 14, color: C.white }}>Baru</Text>
+                </View>
+              ) : null}
+            </View>
+            <Text numberOfLines={1}
+              style={{ fontFamily: F.semibold, fontSize: 12, lineHeight: 16, color: C.text, textAlign: 'center', marginTop: 8 }}>
+              {m.label}
+            </Text>
+          </TekanMemantul>
+        </Animated.View>
+      ))}
     </View>
   );
 }
@@ -276,6 +392,20 @@ export function TombolIkon({ icon, onPress, size = 36, warna = C.primary, warnaI
   );
 }
 
+// Tombol kecil berlabel (ikon + teks) untuk aksi di judul bagian, misalnya "Buat jadwal tambahan".
+// Dipakai menggantikan tombol plus tanpa tulisan supaya jelas apa yang terjadi saat ditekan.
+export function TombolLabel({ title, icon = 'plus', onPress, style }) {
+  return (
+    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={title} hitSlop={6}
+      style={({ pressed }) => [s.row, {
+        gap: 6, height: 40, paddingHorizontal: 14, borderRadius: 20, backgroundColor: C.primary, flexShrink: 1,
+      }, pressed && { opacity: 0.8 }, style]}>
+      <Icon name={icon} size={18} color={C.text} />
+      <Text style={{ fontFamily: F.semibold, fontSize: 13, color: C.text, flexShrink: 1 }} numberOfLines={1}>{title}</Text>
+    </Pressable>
+  );
+}
+
 export function Loading() {
   return (
     <View style={s.center}>
@@ -326,6 +456,11 @@ export const s = StyleSheet.create({
   },
   fieldSoft: { backgroundColor: C.bg, borderColor: C.bg },
   fieldInput: { flex: 1, fontFamily: F.regular, fontSize: 14, color: C.text, paddingVertical: 0, height: '100%' },
+  fieldPanjang: { height: undefined, alignItems: 'flex-start', paddingVertical: PADDING_KOLOM },
+  fieldInputPanjang: {
+    flex: 1, fontFamily: F.regular, fontSize: 14, lineHeight: TINGGI_BARIS, color: C.text,
+    paddingTop: 0, paddingBottom: 0, paddingHorizontal: 0, margin: 0,
+  },
   error: { fontFamily: F.regular, color: C.danger, fontSize: 12, marginTop: 6, marginLeft: 4 },
   hint: { fontFamily: F.regular, color: C.muted, fontSize: 12, marginTop: 6, marginLeft: 4 },
   btn: { height: 56, borderRadius: 999, paddingHorizontal: 20, alignItems: 'center', justifyContent: 'center' },

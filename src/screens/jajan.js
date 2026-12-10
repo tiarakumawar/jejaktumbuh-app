@@ -172,15 +172,21 @@ export function CekJajanScreen({ navigation, route }) {
 
           <View style={[s.row, { gap: 12, alignItems: 'flex-start' }]}>
             <View style={{ flex: 1 }}>
-              <View style={[s.row, { justifyContent: 'space-between', marginBottom: 8 }]}>
+              {/* tinggi baris label disamakan dengan kolom Gula supaya kedua kolom sejajar */}
+              <View style={[s.row, { justifyContent: 'space-between', height: 24, marginBottom: 6 }]}>
                 <Text style={[s.label, { marginBottom: 0 }]}>Takaran saji</Text>
                 {pilihSatuan}
               </View>
               <Field icon="scale" placeholder={satuan === 'g' ? '30' : '200'}
                 keyboardType="decimal-pad" value={f.takaranSaji} onChangeText={ubah('takaranSaji')} error={err.takaranSaji} />
             </View>
-            <Field style={{ flex: 1 }} label="Gula (g)" icon="apple" placeholder="6" keyboardType="decimal-pad"
-              value={f.gula} onChangeText={ubah('gula')} error={err.gula} />
+            <View style={{ flex: 1 }}>
+              <View style={[s.row, { height: 24, marginBottom: 6 }]}>
+                <Text style={[s.label, { marginBottom: 0 }]}>Gula (g)</Text>
+              </View>
+              <Field icon="apple" placeholder="6" keyboardType="decimal-pad"
+                value={f.gula} onChangeText={ubah('gula')} error={err.gula} />
+            </View>
           </View>
           <View style={[s.row, { gap: 12, alignItems: 'flex-start' }]}>
             <Field style={{ flex: 1 }} label="Natrium (mg)" icon="scale" placeholder="110" keyboardType="decimal-pad"
@@ -196,7 +202,8 @@ export function CekJajanScreen({ navigation, route }) {
               onPress={() => navigation.navigate('SimpanJajan', { input: hasil.input, hasil: hasil.data, childId: route.params?.child?.id })} />
           ) : null}
           {hasil && !auth ? (
-            <Text style={[s.small, { textAlign: 'center', marginTop: 4 }]}>Masuk sebagai orang tua untuk menyimpan hasil ini ke riwayat anak.</Text>
+            <Button title="Masuk untuk menyimpan ke riwayat anak" variant="secondary" style={{ marginBottom: 4 }}
+              onPress={() => navigation.navigate('Login')} />
           ) : null}
 
           <View style={[s.row, { gap: 6, marginVertical: 16 }]}>

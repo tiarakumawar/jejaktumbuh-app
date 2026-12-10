@@ -162,20 +162,29 @@ export async function countMeasurements(token) {
   return data?.totalItems ?? 0;
 }
 
-export function createMeasurement(token, { childId, measuredAt, weightKg, heightCm }) {
+// Kontrak 1.4.1: appointmentId opsional (hanya jadwal wajib anak itu, menandai jadwal selesai_mandiri);
+// posisiUkur opsional ('berbaring' / 'berdiri'), server mengisi koreksi_posisi_cm dan tinggi_terkoreksi_cm.
+export function createMeasurement(token, { childId, measuredAt, weightKg, heightCm, posisiUkur, appointmentId }) {
   return own('/measurements', {
     method: 'POST',
     token,
-    body: { child: childId, measured_at: tanggalKeServer(measuredAt), weight_kg: weightKg, height_cm: heightCm },
+    body: {
+      child: childId, measured_at: tanggalKeServer(measuredAt), weight_kg: weightKg, height_cm: heightCm,
+      ...(posisiUkur ? { posisi_ukur: posisiUkur } : {}),
+      ...(appointmentId ? { appointment: appointmentId } : {}),
+    },
   });
 }
 
 // Ubah pengukuran yang salah input. Server menghitung ulang usia, z-score, dan status gizi.
-export function updateMeasurement(token, id, { measuredAt, weightKg, heightCm }) {
+export function updateMeasurement(token, id, { measuredAt, weightKg, heightCm, posisiUkur }) {
   return own(`/measurements/${id}`, {
     method: 'PATCH',
     token,
-    body: { measured_at: tanggalKeServer(measuredAt), weight_kg: weightKg, height_cm: heightCm },
+    body: {
+      measured_at: tanggalKeServer(measuredAt), weight_kg: weightKg, height_cm: heightCm,
+      ...(posisiUkur ? { posisi_ukur: posisiUkur } : {}),
+    },
   });
 }
 
@@ -225,6 +234,12 @@ export function deleteFacilityService(token, id) {
 export function getAppointments(token, { childId } = {}) {
   const filter = childId ? `&filter=${q(`child='${aman(childId)}'`)}` : '';
   return daftar(`/appointments?sort=-scheduled_at&perPage=200${filter}`, { token });
+}
+
+// Jadwal pemeriksaan wajib berikutnya seorang anak (kontrak 1.4.0, GET /next-checkup?child=...).
+// Respons { child, fasilitas_terhubung, jadwal | null, aksi, slot_pindah, catatan }.
+export function getNextCheckup(token, childId) {
+  return own(`/next-checkup?child=${encodeURIComponent(childId)}`, { token });
 }
 
 export function getAppointment(token, id) {

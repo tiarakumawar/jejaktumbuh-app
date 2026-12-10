@@ -16,9 +16,11 @@ export function KolomFasilitas({ label, value, onChange, error, hint, bolehKoson
       {label ? <Text style={s.label}>{label}</Text> : null}
       <Pressable onPress={() => setBuka(true)} accessibilityRole="button"
         accessibilityLabel={`${label || 'Fasilitas'}: ${value?.name || 'belum dipilih'}`}
-        style={({ pressed }) => [s.field, error && { borderColor: C.danger, borderWidth: 1.5 }, pressed && { opacity: 0.7 }]}>
+        style={({ pressed }) => [s.field, { height: undefined, minHeight: 52, paddingVertical: 14 },
+          error && { borderColor: C.danger, borderWidth: 1.5 }, pressed && { opacity: 0.7 }]}>
         <Icon name="puskesmas" size={22} color={C.text} />
-        <Text style={[s.fieldInput, { lineHeight: 52, color: value?.name ? C.text : C.muted }]} numberOfLines={1}>
+        {/* nama fasilitas panjang boleh 2 baris supaya tidak terpotong */}
+        <Text style={[s.fieldInput, { height: undefined, lineHeight: 22, color: value?.name ? C.text : C.muted }]} numberOfLines={2}>
           {value?.name || placeholder || 'Pilih fasilitas'}
         </Text>
         <Icon name="chevron-right" size={18} color={C.muted} />

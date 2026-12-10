@@ -22,7 +22,7 @@ Bagian dari Tugas Besar TST x PAWM 2026, tema Health & Wellbeing.
    npx expo start
    ```
 3. Pindai QR code yang muncul memakai kamera HP (iPhone) atau aplikasi Expo Go (Android).
-4. Login memakai akun demo di atas, atau daftar akun baru.
+4. Aplikasi terbuka di beranda tamu. Tekan **Masuk** untuk memakai akun demo di atas, atau **Daftar** untuk akun baru.
 
 URL API diatur di file `.env`:
 
@@ -36,15 +36,61 @@ Setelah mengubah `.env`, jalankan ulang dengan `npx expo start --clear`.
 
 ## Layar dan navigasi
 
-Navigasi memakai **Stack** (login, detail, form) dan **Bottom Tab** yang berbeda per peran akun (lihat `App.js`).
+Navigasi memakai **Stack** (detail, form) dan **Bottom Tab** yang berbeda per peran akun (lihat `App.js`).
 
 | Peran | Tab | Isi utama |
 |---|---|---|
-| Orang tua | Beranda, Anakku, Fasilitas, Agenda, Akun | kartu anak yang bisa digeser, pengukuran dan status gizi, puskesmas per anak, layanan fasilitas, jadwal pemeriksaan, home service dengan pembayaran simulasi, konsultasi, Cek Jajanan dan riwayat jajan, Kuis Gizi |
+| Tamu (belum login) | tanpa tab, mulai dari beranda tamu | sapaan, tombol Masuk dan Daftar, 4 menu (Cek Jajan, Kuis, Fasilitas, Artikel), Tips hari ini, Artikel terbaru |
+| Orang tua | Beranda, Anakku, Fasilitas, Agenda, Akun | sapaan sesuai waktu, kartu anak yang bisa digeser (warna tema, hitung mundur periksa), 4 menu (Cek Jajan, Konsultasi, Dokter, Kuis), kartu jadwal pemeriksaan, Tips sesuai umur anak, Artikel terbaru; pengukuran dan status gizi, puskesmas per anak, layanan fasilitas, jadwal pemeriksaan (layanan wajib dipilih), home service dengan pembayaran simulasi, konsultasi, riwayat jajan |
 | Petugas | Jadwal, Layanan, Anak, Akun | konfirmasi/tolak/selesaikan jadwal di fasilitasnya, kelola layanan fasilitas, data dasar anak (hanya-baca) |
 | Dokter | Home Service, Konsultasi, Pasien, Akun | terima/tolak/selesaikan pesanan, ambil dan balas konsultasi, data anak terkait (hanya-baca) |
 
-Tanpa login, layar Cek Jajanan tetap bisa dibuka dari layar Masuk (tanpa tombol simpan).
+Catatan perilaku:
+
+- Tamu yang membuka fitur yang butuh akun (misalnya **Buat Jadwal** dari detail fasilitas) melihat ajakan masuk, bukan
+  pesan error. Daftar layar tamu dan fitur yang butuh akun ada di `src/utils/menu.js`.
+- Catat pertumbuhan dibuka dari detail anak lewat tombol **Catat pertumbuhan di luar jadwal**, bukan dari menu utama.
+  Pemeriksaan wajib tetap mengikuti jadwal di Agenda.
+- Tab Agenda punya tombol berlabel per bagian: **Buat jadwal tambahan**, **Pesan home service**, **Mulai konsultasi**.
+- Warna kartu anak (6 warna pastel) dipilih lewat **Ubah warna** di detail anak dan hanya disimpan di HP
+  (AsyncStorage `jejaktumbuh_tema_<idAkun>`). Anak yang belum dipilih warnanya otomatis berbeda dari saudaranya.
+- **Tips** berganti tiap hari dan mengikuti umur anak yang sedang tampil di kartu (0-2, 2-5, 5-12, 12-18 tahun; kalau
+  belum ada, tips umum). Setiap tips diringkas dari artikel yang ada di aplikasi, mencantumkan sumber, dan paling
+  banyak 72 huruf supaya muat 2 baris (`src/utils/tips.js`). Jangan menambah tips tanpa artikel sumber.
+- Hitung mundur pemeriksaan hanya ada di kartu Pemeriksaan di bawah menu Beranda, dari `GET /next-checkup` (jadwal wajib
+  berikutnya) lewat `ringkasJadwalBerikutnya` di `src/utils/jadwal.js`. Tanpa jadwal, kartu disembunyikan. Kartu anak
+  hanya memuat status gizi.
+- Maskot di kartu anak (Beranda, Profil Anak, Anakku) berganti pose sesuai status gizi terakhir
+  (`src/utils/poseMaskot.js`, gambar di `src/components/maskotPose.js`): ceria, semangat (apel dan mangkuk), aktif
+  (main bola), atau meteran (belum ada pengukuran). Tidak ada pose sedih.
+- Navigasi menu memakai `tujuanMenu()` di `src/utils/menu.js`, yang membuat objek params BARU setiap tekan.
+  React Navigation 7 mengabaikan params bersarang `{ screen, params }` yang identitas objeknya sudah pernah dipakai,
+  sehingga mengirim ulang objek konstanta menu membuat tekan kedua tidak sampai ke tab Agenda.
+- Catat Pengukuran (kontrak 1.4.1): pilihan posisi ukur Berbaring/Berdiri dengan bawaan sesuai umur (di bawah 24 bulan
+  berbaring). `appointment` hanya dikirim kalau dibuka dari jadwal wajib yang masih aktif (jadwal menjadi
+  `selesai_mandiri`); selain itu pencatatan bebas. Hasil menampilkan `tinggi_terkoreksi_cm` bila ada koreksi 0,7 cm.
+- Detail Jadwal: tombol Batalkan hanya untuk jadwal tambahan; jadwal wajib menampilkan catatan untuk menghubungi puskesmas.
+- Semua layar bertab memakai `useIsiTab()` (`ui.js`): jarak bawah konten setinggi tab bar melayang + safe area.
+- Kontrak backend 1.4.0 mewajibkan dokter dipilih untuk konsultasi dan home service. Sampai pilihan dokter dibuat,
+  form menampilkan pesan ramah (`PESAN.perluPilihDokter`) dengan tombol Coba lagi.
+- Perayaan singkat (konfeti dan maskot bersorak, sekitar 1,5 detik) muncul saat Kuis Gizi selesai, saat pengukuran baru
+  tersimpan dengan semua status normal, dan saat jadwal pemeriksaan selesai. Kalau ada status di luar normal, yang muncul
+  pesan tenang dan saran memeriksakan anak.
+- Kalau pengaturan **Kurangi gerakan** di HP aktif, animasi masuk menu, kedip maskot, lambaian, dan konfeti dimatikan.
+
+## Komponen tampilan
+
+Semua layar memakai komponen di `src/components/ui.js` supaya ukuran dan jarak seragam:
+
+| Komponen | Dipakai untuk |
+|---|---|
+| `KolomPanjang` (atau `Field` dengan `multiline`) | isian banyak baris: alamat, keluhan, catatan, pertanyaan dan balasan konsultasi. Ikon sejajar baris pertama, tinggi minimal 3 baris lalu memanjang mengikuti isi |
+| `MenuGrid` | menu utama satu baris 4 kolom di Beranda orang tua dan beranda tamu: ilustrasi di atas gumpalan pastel yang sedikit miring, label satu kata, stiker "Baru" opsional, muncul bergantian dan memantul saat ditekan dengan getar halus |
+| `Ilustrasi`, `LatarGumpalan`, `CincinKemajuan` (`ilustrasi.js`) | ilustrasi menu, matahari/bulan sapaan, latar gumpalan, cincin hitung mundur |
+| `MaskotHidup`, `Perayaan`, `TekanMemantul` (`gerak.js`) | maskot berkedip dan melambai dengan gelembung tips, konfeti perayaan, tombol memantul; semuanya mengikuti pengaturan Kurangi gerakan |
+| `GridAksi` | tombol aksi 2 kolom dengan lebar dan tinggi sama (detail anak) |
+| `TombolLabel` | tombol kecil berikon dan bertulisan, pengganti tombol plus tanpa label |
+| `KolomWaktu` (`pemilihWaktu.js`) | tanggal dan jam lewat pemilih; tanggal dan jam ditumpuk satu kolom penuh supaya teks tidak terpotong |
 
 ## Struktur penting
 
@@ -56,6 +102,15 @@ Tanpa login, layar Cek Jajanan tetap bisa dibuka dari layar Masuk (tanpa tombol 
 | `src/context/AuthContext.js`, `AnakContext.js` | sesi login dan anak yang sedang dipilih |
 | `src/utils/waktu.js` | tanggal dan jam: tampil waktu lokal, disimpan UTC |
 | `src/utils/kelas.js`, `jajan.js`, `status.js` | rekomendasi kelas kuis, perhitungan riwayat jajan, aturan status |
+| `src/utils/menu.js` | 4 menu Beranda, 4 menu tamu, layar tamu, dan fitur yang butuh akun |
+| `src/utils/jadwal.js` | validasi form jadwal (layanan wajib), isi tiap bagian Agenda, ringkasan jadwal berikutnya dari `/next-checkup`, pilihan teks chip |
+| `src/utils/temaAnak.js` | 6 warna tema kartu anak, pembagian warna otomatis, cek kontras teks |
+| `src/utils/sapaan.js` | sapaan Selamat pagi/siang/sore/malam |
+| `src/utils/pengukuran.js` | posisi ukur bawaan, appointment untuk ukur mandiri, info tinggi terkoreksi |
+| `src/utils/poseMaskot.js` | pose maskot sesuai status gizi |
+| `src/utils/profil.js` | tata letak baris email dan telepon di kartu profil Akun |
+| `src/utils/konsultasi.js` | pembagian daftar konsultasi di tab dokter (kontrak lama dan 1.4.0) |
+| `src/utils/tips.js` | daftar Tips hari ini beserta artikel dan sumbernya |
 
 ## Tes
 

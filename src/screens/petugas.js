@@ -11,7 +11,8 @@ import { STATUS_JADWAL } from '../utils/status';
 import { teksTanggalServer } from '../utils/waktu';
 import { Icon } from '../components/icons';
 import {
-  AppBar, Avatar, Button, C, Card, Empty, ErrorBox, Field, IconBox, InfoBox, Loading, Screen, TombolIkon, s,
+  AppBar, Avatar, Button, C, Card, Empty, ErrorBox, Field, IconBox, InfoBox, Loading, Screen, TombolLabel, s,
+  useIsiTab,
 } from '../components/ui';
 import { BarisInfo, FormShell, PesanForm, PilihBagian, useMuatFokus } from '../components/formulir';
 import { KartuJadwal } from './agenda';
@@ -28,6 +29,7 @@ const koma = (x) => String(x ?? '-').replace('.', ',');
 const FILTER_JADWAL = [['semua', 'Semua'], ...Object.entries(STATUS_JADWAL).map(([k, v]) => [k, v.label])];
 
 export function JadwalPetugasScreen({ navigation }) {
+  const isiTab = useIsiTab(); // jarak bawah setinggi tab bar
   const { auth } = useAuth();
   const [filter, setFilter] = useState('menunggu');
   const fn = useCallback(() => Api.getAppointments(auth.token), [auth.token]);
@@ -36,7 +38,7 @@ export function JadwalPetugasScreen({ navigation }) {
   return (
     <Screen>
       <FlatList
-        contentContainerStyle={s.tabContent}
+        contentContainerStyle={isiTab}
         data={daftar}
         keyExtractor={(a) => a.id}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={reload} />}
@@ -60,6 +62,7 @@ export function JadwalPetugasScreen({ navigation }) {
 
 // ---------- Tab Layanan ----------
 export function LayananPetugasScreen({ navigation }) {
+  const isiTab = useIsiTab(); // jarak bawah setinggi tab bar
   const { auth } = useAuth();
   const fasilitasId = auth.user.facility_id;
   const fn = useCallback(async () => {
@@ -78,7 +81,7 @@ export function LayananPetugasScreen({ navigation }) {
   return (
     <Screen>
       <FlatList
-        contentContainerStyle={s.tabContent}
+        contentContainerStyle={isiTab}
         data={data?.layanan || []}
         keyExtractor={(l) => l.id}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={reload} />}
@@ -86,10 +89,10 @@ export function LayananPetugasScreen({ navigation }) {
           <View>
             <View style={[s.row, { justifyContent: 'space-between', marginBottom: 4 }]}>
               <Text style={s.h1}>Layanan</Text>
-              <TombolIkon icon="plus" size={40} label="Tambah layanan" onPress={() => navigation.navigate('FormLayanan')} />
+              <TombolLabel title="Tambah layanan" onPress={() => navigation.navigate('FormLayanan')} />
             </View>
             <Text style={[s.muted, { marginBottom: 16 }]}>{data?.fasilitas?.name || 'Fasilitasmu'}</Text>
-            <InfoBox text="Layanan ini tampil di detail fasilitas untuk orang tua dan bisa dipilih saat membuat jadwal." />
+            <InfoBox text="Layanan ini tampil di detail fasilitas. Orang tua wajib memilih salah satu layanan saat membuat jadwal, jadi pastikan ada minimal satu layanan." />
           </View>
         )}
         ListEmptyComponent={error && !data ? <ErrorBox message={error} onRetry={reload} />
@@ -185,13 +188,14 @@ export function FormLayananScreen({ navigation, route }) {
 
 // ---------- Tab Anak (data dasar, hanya-baca) ----------
 export function AnakPetugasScreen({ navigation }) {
+  const isiTab = useIsiTab(); // jarak bawah setinggi tab bar
   const { auth } = useAuth();
   const fn = useCallback(() => Api.getChildren(auth.token), [auth.token]);
   const { data, error, refreshing, reload } = useMuatFokus(fn);
   return (
     <Screen>
       <FlatList
-        contentContainerStyle={s.tabContent}
+        contentContainerStyle={isiTab}
         data={data || []}
         keyExtractor={(c) => c.id}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={reload} />}

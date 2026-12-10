@@ -4,10 +4,16 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { Alert, KeyboardAvoidingView, Platform, Pressable, ScrollView, Text, View } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
 import { useAuth } from '../context/AuthContext';
+import { useAnak } from '../context/AnakContext';
+import Svg, { Path } from 'react-native-svg';
+import { useAngkaNaik } from '../components/gerak';
+import { kontakSatuBaris } from '../utils/profil';
 import * as Api from '../services/ApiService';
 import { pesanUntukPengguna } from '../utils/pesanError';
 import { Icon } from '../components/icons';
-import { AppBar, Avatar, Button, C, Card, Chip, F, Field, IconBox, InfoBox, Maskot, Screen, s } from '../components/ui';
+import {
+  AppBar, Avatar, Button, C, Card, Chip, F, Field, IconBox, InfoBox, Maskot, Screen, TombolIkon, s, useIsiTab,
+} from '../components/ui';
 import { PasswordField } from './auth';
 import appConfig from '../../app.json';
 
@@ -43,15 +49,79 @@ function useNamaFasilitas(facilityId) {
   return nama;
 }
 
+// Latar kartu profil: SATU warna pastel lembut di bagian atas dengan tepi bawah melengkung halus
+const TINGGI_LATAR = 84;
+function LatarProfil() {
+  return (
+    <Svg pointerEvents="none" width="100%" height={TINGGI_LATAR} viewBox={`0 0 100 ${TINGGI_LATAR}`} preserveAspectRatio="none"
+      style={{ position: 'absolute', left: 0, right: 0, top: 0 }}>
+      <Path d={`M0 0 H100 V${TINGGI_LATAR - 22} Q50 ${TINGGI_LATAR + 6} 0 ${TINGGI_LATAR - 22} Z`} fill={C.primaryLight} />
+    </Svg>
+  );
+}
+
+// Kotak statistik ringkas (sekitar 64 px): ikon kecil, angka (menghitung naik), dan label dalam satu baris
+function KotakStat({ icon, angka, label, bg, warna, onPress, ulang }) {
+  const tampil = useAngkaNaik(angka, { ulang });
+  return (
+    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={`${angka} ${label}, buka`}
+      style={({ pressed }) => [s.row, {
+        flex: 1, height: 64, justifyContent: 'center', gap: 8, paddingHorizontal: 10, borderRadius: 18, backgroundColor: bg,
+      }, pressed && { opacity: 0.8 }]}>
+      <Icon name={icon} size={18} color={warna} />
+      <Text style={{ fontFamily: F.judul, fontSize: 20, lineHeight: 26, color: warna }}>{tampil}</Text>
+      <Text style={{ fontFamily: F.medium, fontSize: 12, color: warna, flexShrink: 1 }} numberOfLines={1}>{label}</Text>
+    </Pressable>
+  );
+}
+
+// Email dan telepon rata tengah: satu baris dipisah titik kalau muat, kalau tidak telepon di baris kedua
+function BarisKontak({ email, telepon }) {
+  const [lebar, setLebar] = useState(0);
+  const satu = !lebar || kontakSatuBaris(email, telepon, lebar);
+  const Email = (
+    <View style={[s.row, { gap: 4, flexShrink: 1, minWidth: 0 }]}>
+      <Icon name="mail" size={14} color={C.muted} />
+      <Text style={[s.muted, { fontSize: 12, flexShrink: 1 }]} numberOfLines={1} ellipsizeMode="middle">{email}</Text>
+    </View>
+  );
+  const Telepon = telepon ? (
+    <View style={[s.row, { gap: 4 }]}>
+      <Icon name="phone" size={14} color={C.muted} />
+      <Text style={[s.muted, { fontSize: 12 }]} numberOfLines={1}>{telepon}</Text>
+    </View>
+  ) : null;
+  return (
+    <View onLayout={(e) => setLebar(Math.floor(e.nativeEvent.layout.width))} style={{ alignSelf: 'stretch', alignItems: 'center', marginTop: 4, paddingHorizontal: 16 }}>
+      {satu ? (
+        <View style={[s.row, { justifyContent: 'center', maxWidth: '100%' }]}>
+          {Email}
+          {Telepon ? <Text style={[s.muted, { marginHorizontal: 6 }]}>·</Text> : null}
+          {Telepon}
+        </View>
+      ) : (
+        <>
+          <View style={[s.row, { justifyContent: 'center', maxWidth: '100%' }]}>{Email}</View>
+          <View style={{ marginTop: 2 }}>{Telepon}</View>
+        </>
+      )}
+    </View>
+  );
+}
+
 export function AkunScreen({ navigation }) {
+  const isiTab = useIsiTab(); // jarak bawah setinggi tab bar
   const { auth, logout, role } = useAuth();
+  const { terpilih } = useAnak();
   const u = auth.user;
   const orangTua = role === 'orang_tua';
   const [jumlah, setJumlah] = useState({ anak: '-', ukur: '-' });
+  const [fokusKe, setFokusKe] = useState(0); // memutar ulang hitungan naik setiap layar dibuka
   const [tentang, setTentang] = useState(false);
   const namaFasilitas = useNamaFasilitas(role === 'petugas' ? u.facility_id : '');
 
   useFocusEffect(useCallback(() => {
+    setFokusKe((n) => n + 1);
     if (!orangTua) return undefined;
     let aktif = true;
     Promise.all([Api.getChildren(auth.token), Api.countMeasurements(auth.token)])
@@ -60,44 +130,56 @@ export function AkunScreen({ navigation }) {
     return () => { aktif = false; };
   }, [auth.token, orangTua]));
 
+  // Riwayat pengukuran ada per anak (detail anak); tanpa anak terpilih, buka daftar anak
+  const bukaPengukuran = () => (terpilih ? navigation.navigate('AnakDetail', { child: terpilih }) : navigation.navigate('Anakku'));
+
   return (
     <Screen>
-      <ScrollView contentContainerStyle={s.tabContent}>
+      <ScrollView contentContainerStyle={isiTab}>
         <Text style={[s.h1, { marginBottom: 16 }]}>Akun</Text>
-        <Card style={{ alignItems: 'center', padding: 18, paddingTop: 30, borderRadius: 28, overflow: 'hidden' }}>
+        <View style={[{ backgroundColor: C.white, borderRadius: 28, marginBottom: 16, overflow: 'hidden', paddingBottom: 18, alignItems: 'center' }, s.shadowCard]}>
+          <LatarProfil />
+          <TombolIkon icon="edit" size={30} label="Ubah profil" warna={C.white} onPress={() => navigation.navigate('EditProfil')}
+            style={{ position: 'absolute', right: 12, top: 12 }} />
+
+          {/* Lingkaran inisial sedikit menumpang ke tepi bawah latar */}
           <View style={{
-            position: 'absolute', top: -170, width: 560, height: 240, borderRadius: 280, backgroundColor: C.orangeLight,
-          }} />
-          <View style={{ borderWidth: 4, borderColor: C.white, borderRadius: 42 }}>
-            <Avatar name={u.name || u.email} size={76} />
+            marginTop: 40, borderWidth: 3, borderColor: C.white, borderRadius: 39, backgroundColor: C.white,
+            shadowColor: '#8C6633', shadowOpacity: 0.16, shadowOffset: { width: 0, height: 4 }, shadowRadius: 10, elevation: 5,
+          }}>
+            <Avatar name={u.name || u.email} size={72} />
           </View>
-          <Text style={[s.h2, { marginTop: 10 }]}>{u.name || '-'}</Text>
-          <Text style={[s.muted, { fontSize: 13, marginTop: 4 }]}>{u.email}</Text>
-          <Chip label={NAMA_PERAN[role] || role} tone={orangTua ? 'green' : 'blue'} style={{ alignSelf: 'center', marginTop: 10 }} />
+
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', alignItems: 'center', columnGap: 8, rowGap: 4, marginTop: 12, paddingHorizontal: 16 }}>
+            <Text style={{ fontFamily: F.judul, fontSize: 20, lineHeight: 28, color: C.text, textAlign: 'center', flexShrink: 1 }} numberOfLines={2}>
+              {u.name || '-'}
+            </Text>
+            <View style={{ backgroundColor: orangTua ? C.greenLight : C.blueLight, borderRadius: 999, paddingHorizontal: 8, paddingVertical: 2 }}>
+              <Text style={{ fontFamily: F.semibold, fontSize: 10, color: orangTua ? C.greenText : '#2563B8' }}>{NAMA_PERAN[role] || role}</Text>
+            </View>
+          </View>
+          <BarisKontak email={u.email} telepon={u.phone} />
           {role === 'petugas' ? (
-            <Text style={[s.muted, { fontSize: 13, marginTop: 8, textAlign: 'center' }]}>{namaFasilitas || 'Memuat nama fasilitas...'}</Text>
+            <Text style={[s.muted, { fontSize: 12, marginTop: 4, textAlign: 'center', paddingHorizontal: 16 }]} numberOfLines={2}>
+              {namaFasilitas || 'Memuat nama fasilitas...'}
+            </Text>
           ) : null}
-          {u.phone ? <Text style={[s.small, { marginTop: 8 }]}>Telepon: {u.phone}</Text> : null}
+
           {orangTua ? (
-            <View style={{ flexDirection: 'row', gap: 10, marginTop: 14, alignSelf: 'stretch' }}>
-              <View style={[s.row, { flex: 1, gap: 12, height: 44, borderRadius: 16, paddingHorizontal: 14, backgroundColor: C.blueLight }]}>
-                <Text style={{ fontFamily: F.judul, fontSize: 18, color: '#2563B8' }}>{jumlah.anak}</Text>
-                <Text style={{ fontFamily: F.regular, fontSize: 11, color: '#2563B8' }}>Anak terdaftar</Text>
-              </View>
-              <View style={[s.row, { flex: 1, gap: 12, height: 44, borderRadius: 16, paddingHorizontal: 14, backgroundColor: C.greenLight }]}>
-                <Text style={{ fontFamily: F.judul, fontSize: 18, color: C.greenText }}>{jumlah.ukur}</Text>
-                <Text style={{ fontFamily: F.regular, fontSize: 11, color: C.greenText }}>Pengukuran</Text>
-              </View>
+            <View style={{ flexDirection: 'row', gap: 10, marginTop: 18, alignSelf: 'stretch', paddingHorizontal: 16 }}>
+              <KotakStat icon="baby" angka={jumlah.anak} label="Anak" bg={C.blueLight} warna="#2563B8" ulang={fokusKe}
+                onPress={() => navigation.navigate('Anakku')} />
+              <KotakStat icon="ruler" angka={jumlah.ukur} label="Pengukuran" bg={C.greenLight} warna={C.greenText} ulang={fokusKe}
+                onPress={bukaPengukuran} />
             </View>
           ) : null}
-        </Card>
+        </View>
 
         <Card style={{ padding: 10, borderRadius: 28 }}>
           <Menu icon="edit" tone="blue" label="Ubah profil" onPress={() => navigation.navigate('EditProfil')} />
           <Menu icon="lock" tone="orange" label="Ganti password" onPress={() => navigation.navigate('GantiPassword')} />
           {orangTua ? <Menu icon="baby" tone="green" label="Data anak" onPress={() => navigation.navigate('Anakku')} /> : null}
-          {orangTua ? <Menu icon="check" tone="yellow" label="Kuis Gizi" onPress={() => navigation.navigate('KuisGizi')} /> : null}
-          <Menu icon="info" tone="red" label="Tentang JejakTumbuh" buka={tentang} onPress={() => setTentang((v) => !v)} />
+          <Menu icon="info" tone="yellow" label="Tentang JejakTumbuh" buka={tentang} onPress={() => setTentang((v) => !v)} />
           {tentang ? (
             <View style={{ paddingHorizontal: 8, paddingBottom: 8, paddingTop: 4 }}>
               <Text style={[s.muted, { lineHeight: 18 }]}>
@@ -116,13 +198,10 @@ export function AkunScreen({ navigation }) {
               ))}
             </View>
           ) : null}
+          <Menu icon="logout" tone="red" label="Keluar" warna={C.danger} panah={false} onPress={logout} />
         </Card>
 
-        <View style={{ alignItems: 'flex-end', marginTop: 2, marginRight: 24, marginBottom: 8 }}>
-          <Maskot pose="halo" size={64} />
-        </View>
-        <Button title="Keluar" variant="danger" onPress={logout} />
-        <Text style={[s.small, { textAlign: 'center', marginTop: 14 }]}>JejakTumbuh versi {VERSI_APP}</Text>
+        <Text style={[s.small, { textAlign: 'center', marginTop: 4 }]}>JejakTumbuh versi {VERSI_APP}</Text>
       </ScrollView>
     </Screen>
   );
@@ -185,11 +264,8 @@ export function EditProfilScreen({ navigation }) {
       <Field label="Nomor telepon (boleh kosong)" icon="phone" value={form.phone} onChangeText={set('phone')} error={errors.phone}
         placeholder="0812-3456-789" keyboardType="phone-pad" />
       <Field label="Alamat (boleh kosong)" icon="map-pin" value={form.address} onChangeText={set('address')} error={errors.address}
-        placeholder="Jl. Contoh No. 1, Bandung" multiline style={{ marginBottom: 8 }}
+        placeholder="Jl. Contoh No. 1, Bandung" multiline maxLength={500}
         hint={role === 'orang_tua' ? 'Dipakai sebagai alamat bawaan saat memesan home service.' : undefined} />
-      <InfoBox style={{ marginTop: 8 }} text={role === 'petugas'
-        ? 'Peran akun dan fasilitas tempatmu bertugas hanya bisa diubah admin.'
-        : 'Peran akun hanya bisa diubah admin.'} />
       {serverError ? <Text style={[s.error, { marginTop: 0, marginBottom: 12 }]}>{serverError}</Text> : null}
       <Button title="Simpan" onPress={simpan} loading={loading} />
     </FormShell>

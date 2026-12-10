@@ -15,7 +15,18 @@ export const PESAN = {
   isianSalah: 'Ada isian yang belum benar. Periksa lagi formnya.',
   lain: 'Terjadi kesalahan. Coba lagi beberapa saat lagi.',
   loginGagal: 'Email atau password salah.',
+  // Kontrak backend 1.4.0: konsultasi dan dokter ke rumah wajib memilih dokter, tapi pilihan dokter
+  // belum ada di aplikasi (dikerjakan bersama penyesuaian kontrak baru).
+  perluPilihDokter: 'Sekarang kamu perlu memilih dokter dulu. Pilihan dokter sedang disiapkan di aplikasi, coba lagi nanti.',
 };
+
+// Pesan server yang menandakan dokter wajib dipilih (kontrak 1.4.0)
+const PERLU_DOKTER = /^Pilih dokter\b/i;
+
+// Buang nama kolom teknis dalam kurung, misalnya "Pilih layanan (service) untuk ..." -> "Pilih layanan untuk ..."
+export function rapikanPesanServer(teks) {
+  return String(teks || '').replace(/\s*\((?:[a-z]+_)*[a-z]+\)/g, '').replace(/\s{2,}/g, ' ').trim();
+}
 
 // Layanan mitra: nama yang ditampilkan ke pengguna
 export const MITRA_INFO = {
@@ -92,6 +103,8 @@ const NAMA_FIELD = {
   portions: 'Jumlah porsi',
   eaten_at: 'Tanggal makan',
   serving_size: 'Takaran saji',
+  posisi_ukur: 'Posisi ukur',
+  appointment: 'Jadwal',
 };
 
 // Ubah satu error field PocketBase ({ code, message }) menjadi kalimat Indonesia
@@ -133,11 +146,14 @@ export function errorJejakTumbuh(status, data) {
     if (data.message === 'Failed to authenticate.') return new ErrorRamah(PESAN.loginGagal, opsi);
     const fields = pesanFields(data);
     if (fields) return new ErrorRamah(Object.values(fields)[0], { ...opsi, fields });
-    if (pesanServerLayak(data.message)) return new ErrorRamah(data.message.trim(), opsi);
+    if (PERLU_DOKTER.test(String(data.message || ''))) {
+      return new ErrorRamah(PESAN.perluPilihDokter, { ...opsi, kode: 'perlu_dokter' });
+    }
+    if (pesanServerLayak(data.message)) return new ErrorRamah(rapikanPesanServer(data.message), opsi);
     return new ErrorRamah(PESAN.isianSalah, opsi);
   }
   if (status === 401) return new ErrorRamah(PESAN.sesiHabis, opsi);
-  if (status === 403) return new ErrorRamah(pesanServerLayak(data.message) ? data.message.trim() : PESAN.dilarang, opsi);
+  if (status === 403) return new ErrorRamah(pesanServerLayak(data.message) ? rapikanPesanServer(data.message) : PESAN.dilarang, opsi);
   if (status === 404) return new ErrorRamah(PESAN.tidakDitemukan, opsi);
   if (status === 409) return new ErrorRamah(PESAN.bentrok, opsi);
   if (status === 429) return new ErrorRamah(PESAN.terlaluBanyak, opsi);

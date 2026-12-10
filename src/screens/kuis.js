@@ -10,6 +10,7 @@ import {
   AppBar, Bulatan, Button, C, Card, Chip, Dekor, Empty, ErrorBox, F, InfoBox, Loading, Maskot, Screen, s,
 } from '../components/ui';
 import { useAnak } from '../context/AnakContext';
+import { Perayaan } from '../components/gerak';
 import { KELAS_TERSEDIA, rekomendasiKelas } from '../utils/kelas';
 
 const JUMLAH_SOAL = 5;
@@ -361,6 +362,8 @@ export function KuisGiziScreen({ navigation, route }) {
         <AppBar title="Kuis Gizi" onBack={() => navigation.goBack()} />
         {isi}
       </ScrollView>
+      {/* perayaan singkat saat kuis selesai */}
+      <Perayaan tampil={tahap === 'selesai'} />
     </Screen>
   );
 }
