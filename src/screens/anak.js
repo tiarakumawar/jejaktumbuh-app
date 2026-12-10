@@ -4,7 +4,13 @@ import { Alert, FlatList, Pressable, RefreshControl, ScrollView, Text, View } fr
 import { useFocusEffect } from '@react-navigation/native';
 import Svg, { Circle, Line, Path } from 'react-native-svg';
 import * as Api from '../services/ApiService';
+import { ErrorRamah, pesanUntukPengguna } from '../utils/pesanError';
+import { RiwayatJajan } from './riwayatJajan';
 import { useAuth } from '../context/AuthContext';
+import { useAnak } from '../context/AnakContext';
+import { KolomWaktu } from '../components/pemilihWaktu';
+import { KolomFasilitas } from '../components/pilihFasilitas';
+import { awalHari, ymdKeDate, ymdLokal } from '../utils/waktu';
 import { Icon } from '../components/icons';
 import {
   AppBar, Avatar, Bubble, Bulatan, Button, C, Card, Chip, Dekor, Empty, ErrorBox, F, Field, IconBox, InfoBox, Loading,
@@ -17,7 +23,6 @@ const BATAS = { BERAT_MIN: 1, BERAT_MAKS: 150, USIA_MAKS: 228 };
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 export const BULAN = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
-const hariIni = () => new Date().toISOString().slice(0, 10);
 export const tgl = (str) => (str || '').slice(0, 10);
 const angka = (v) => Number(String(v).replace(',', '.'));
 // Angka dengan koma desimal, contoh 11.2 -> "11,2"
@@ -52,12 +57,6 @@ export function usiaSingkat(birth) {
 const usiaBulanTeks = (bulan) => (bulan < 24 ? `${bulan} bulan` : `${Math.floor(bulan / 12)} tahun ${bulan % 12} bulan`);
 export const jenisKelamin = (sex) => (sex === 'L' ? 'Laki-laki' : 'Perempuan');
 
-function validTanggal(str) {
-  if (!DATE_RE.test(str)) return false;
-  const d = new Date(str + 'T00:00:00Z');
-  return !isNaN(d.getTime()) && d.toISOString().slice(0, 10) === str;
-}
-
 // Indikator yang ditampilkan per kelompok usia:
 // balita (0-60 bulan): BB/U dan TB/U; anak & remaja (61-228 bulan): IMT/U dan TB/U
 function indikatorUntuk(m) {
@@ -90,7 +89,7 @@ function useFocusLoad(fn) {
     try {
       setData(await fn());
     } catch (e) {
-      setError(e.message);
+      setError(pesanUntukPengguna(e));
     } finally {
       setRefreshing(false);
     }
@@ -137,9 +136,14 @@ export function KartuAnak({ child, m, ring, statKetiga, usia, pose = 'ukur', onP
 
 // ---------- Tab Anak ----------
 export function AnakkuScreen({ navigation }) {
-  const { auth } = useAuth();
-  const fn = useCallback(() => Api.getChildren(auth.token), [auth.token]);
-  const { data, error, refreshing, reload } = useFocusLoad(fn);
+  const { anak: data, error, muatUlang } = useAnak();
+  const [refreshing, setRefreshing] = useState(false);
+  useFocusEffect(useCallback(() => { muatUlang(); }, [muatUlang]));
+  const reload = async () => {
+    setRefreshing(true);
+    await muatUlang();
+    setRefreshing(false);
+  };
 
   if (error && !data) return <Screen><ErrorBox message={error} onRetry={reload} /></Screen>;
   if (!data) return <Screen><Loading /></Screen>;
@@ -175,11 +179,15 @@ export function AnakkuScreen({ navigation }) {
   );
 }
 
-export function TambahAnakScreen({ navigation }) {
+// Tambah profil anak, atau ubah kalau route.params.child diisi
+export function TambahAnakScreen({ navigation, route }) {
   const { auth } = useAuth();
-  const [name, setName] = useState('');
-  const [birthDate, setBirthDate] = useState('');
-  const [sex, setSex] = useState('');
+  const lama = route?.params?.child;
+  const ubah = Boolean(lama);
+  const [name, setName] = useState(lama?.name || '');
+  const [birth, setBirth] = useState(lama ? ymdKeDate(lama.birth_date) : null);
+  const [sex, setSex] = useState(lama?.sex || '');
+  const [fasilitas, setFasilitas] = useState(lama?.facility_id ? { id: lama.facility_id, name: lama.facility_name || 'Fasilitas terpilih' } : null);
   const [errors, setErrors] = useState({});
   const [serverError, setServerError] = useState('');
   const [loading, setLoading] = useState(false);
@@ -187,9 +195,9 @@ export function TambahAnakScreen({ navigation }) {
   function validate() {
     const e = {};
     if (name.trim().length < 2) e.name = 'Nama anak minimal 2 huruf.';
-    if (!validTanggal(birthDate)) e.birthDate = 'Gunakan format TTTT-BB-HH, contoh 2018-03-14.';
-    else if (birthDate > hariIni()) e.birthDate = 'Tanggal lahir tidak boleh di masa depan.';
-    else if (bulanSejak(birthDate) > BATAS.USIA_MAKS) {
+    if (!birth) e.birthDate = 'Pilih tanggal lahir.';
+    else if (birth > new Date()) e.birthDate = 'Tanggal lahir tidak boleh setelah hari ini.';
+    else if (bulanSejak(ymdLokal(birth)) > BATAS.USIA_MAKS) {
       e.birthDate = 'JejakTumbuh hanya untuk anak usia 0 sampai 18 tahun.';
     }
     if (!sex) e.sex = 'Pilih jenis kelamin.';
@@ -202,10 +210,15 @@ export function TambahAnakScreen({ navigation }) {
     if (!validate()) return;
     setLoading(true);
     try {
-      await Api.createChild(auth.token, { name: name.trim(), birthDate, sex });
+      const isi = { name: name.trim(), birthDate: ymdLokal(birth), sex, facilityId: fasilitas?.id || '' };
+      if (ubah) await Api.updateChild(auth.token, lama.id, isi);
+      else await Api.createChild(auth.token, isi);
       navigation.goBack();
     } catch (e) {
-      setServerError(e.message);
+      if (e.fields) {
+        const f = e.fields;
+        setErrors({ name: f.name, birthDate: f.birth_date, sex: f.sex, fasilitas: f.facility_id });
+      } else setServerError(pesanUntukPengguna(e));
     } finally {
       setLoading(false);
     }
@@ -229,23 +242,26 @@ export function TambahAnakScreen({ navigation }) {
   return (
     <Screen>
       <ScrollView contentContainerStyle={s.content} keyboardShouldPersistTaps="handled">
-        <AppBar title="Tambah Profil Anak" onBack={() => navigation.goBack()} />
+        <AppBar title={ubah ? 'Ubah Profil Anak' : 'Tambah Profil Anak'} onBack={() => navigation.goBack()} />
         <View style={{ alignItems: 'center', marginBottom: 12 }}>
           <Maskot pose="halo" size={104} />
         </View>
         <Field label="Nama anak" icon="user" value={name} onChangeText={setName} error={errors.name} placeholder="Nama anak" />
-        <Field label="Tanggal lahir" icon="calendar" value={birthDate} onChangeText={setBirthDate} error={errors.birthDate}
-          placeholder="TTTT-BB-HH, contoh 2018-03-14" keyboardType="numbers-and-punctuation" maxLength={10} />
+        <KolomWaktu label="Tanggal lahir" mode="date" value={birth} onChange={setBirth} error={errors.birthDate}
+          maximumDate={new Date()} placeholder="Pilih tanggal lahir" />
         <Text style={s.label}>Jenis kelamin</Text>
         <View style={{ flexDirection: 'row', gap: 12 }}>
           <PilihKelamin kode="L" label="Laki-laki" emoji="👦" />
           <PilihKelamin kode="P" label="Perempuan" emoji="👧" />
         </View>
         {errors.sex ? <Text style={s.error}>{errors.sex}</Text> : null}
-        <InfoBox style={{ marginTop: 18 }}
+        <View style={{ height: 16 }} />
+        <KolomFasilitas label="Puskesmas atau fasilitas tempat anak terdaftar (boleh kosong)" value={fasilitas} onChange={setFasilitas}
+          error={errors.fasilitas} placeholder="Pilih fasilitas" />
+        <InfoBox style={{ marginTop: 2 }}
           text="JejakTumbuh untuk anak 0 sampai 18 tahun. Status gizi dihitung otomatis dengan standar WHO dan Permenkes No. 2 Tahun 2020." />
         {serverError ? <Text style={[s.error, { marginTop: 0, marginBottom: 12 }]}>{serverError}</Text> : null}
-        <Button title="Simpan Profil" onPress={submit} loading={loading} />
+        <Button title={ubah ? 'Simpan Perubahan' : 'Simpan Profil'} onPress={submit} loading={loading} />
       </ScrollView>
     </Screen>
   );
@@ -335,11 +351,30 @@ function GrafikPertumbuhan({ items, nama }) {
   );
 }
 
+// Pesan kalau anak tidak bisa dibuka, sesuai peran
+function pesanAnakError(e, role) {
+  if (e?.status === 404 && role === 'dokter') {
+    return 'Data anak ini belum bisa kamu lihat. Dokter hanya bisa melihat anak dari pesanan home service yang sudah kamu terima atau konsultasi yang kamu tangani.';
+  }
+  return pesanUntukPengguna(e);
+}
+
+// Detail anak. Orang tua bisa mengubah; dokter hanya membaca (pengukuran, status gizi, riwayat jajan).
 export function AnakDetailScreen({ navigation, route }) {
-  const { auth } = useAuth();
-  const { child } = route.params;
-  const fn = useCallback(() => Api.getMeasurements(auth.token, child.id), [auth.token, child.id]);
+  const { auth, role } = useAuth();
+  const hanyaBaca = role !== 'orang_tua';
+  const awal = route.params.child;
+  const [bagian, setBagian] = useState(route.params.bagian || 'tumbuh'); // tumbuh | jajan
+  const fn = useCallback(async () => {
+    try {
+      const [anak, ukur] = await Promise.all([Api.getChild(auth.token, awal.id), Api.getMeasurements(auth.token, awal.id)]);
+      return { anak, ukur };
+    } catch (e) {
+      throw new ErrorRamah(pesanAnakError(e, role), { status: e.status });
+    }
+  }, [auth.token, awal.id, role]);
   const { data, error, refreshing, reload } = useFocusLoad(fn);
+  const child = data?.anak || awal;
 
   function hapus() {
     Alert.alert('Hapus profil anak?', `Data ${child.name} dan semua riwayat pengukurannya akan dihapus.`, [
@@ -351,7 +386,7 @@ export function AnakDetailScreen({ navigation, route }) {
             await Api.deleteChild(auth.token, child.id);
             navigation.goBack();
           } catch (e) {
-            Alert.alert('Gagal', e.message);
+            Alert.alert('Gagal menghapus', pesanUntukPengguna(e));
           }
         },
       },
@@ -361,47 +396,72 @@ export function AnakDetailScreen({ navigation, route }) {
   const back = <AppBar title="Profil Anak" onBack={() => navigation.goBack()} />;
   if (error && !data) return <Screen><View style={s.content}>{back}</View><ErrorBox message={error} onRetry={reload} /></Screen>;
   if (!data) return <Screen><View style={s.content}>{back}</View><Loading /></Screen>;
-  const terbaru = data[0];
+  const ukur = data.ukur;
+  const terbaru = ukur[0];
   const ring = ringkasanStatus(terbaru);
   const tambah = () => navigation.navigate('TambahPengukuran', { child });
+  const daftarUkur = bagian === 'tumbuh' ? ukur : [];
 
   return (
     <Screen>
       <FlatList
         contentContainerStyle={s.content}
-        data={data}
+        data={daftarUkur}
         keyExtractor={(m) => m.id}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={reload} />}
         ListHeaderComponent={(
           <View>
             {back}
             <KartuAnak child={child} m={terbaru} ring={ring} pose="senang" usia={usiaBulanTeks(bulanSejak(child.birth_date))}
-              statKetiga={[String(data.length), 'Pengukuran']} />
+              statKetiga={[String(ukur.length), 'Pengukuran']} />
+            {hanyaBaca ? <InfoBox tone="blue" text="Kamu melihat data anak ini dalam mode hanya-baca." /> : null}
             {terbaru && terbaru.perlu_periksa ? (
               <InfoBox tone="orange" icon="alert"
                 text={`Hasil pengukuran terakhir ${child.name} ada yang di luar kategori normal. Periksakan ke posyandu, puskesmas, atau dokter.`}>
-                <Pressable onPress={() => navigation.navigate('Tabs', { screen: 'Layanan', params: { jenis: 'puskesmas' } })}>
-                  <Text style={[s.link, { color: C.orange, marginTop: 6 }]}>Cari puskesmas</Text>
-                </Pressable>
+                {!hanyaBaca ? (
+                  <Pressable onPress={() => navigation.navigate('Tabs', { screen: 'Fasilitas', params: { jenis: 'puskesmas' } })}>
+                    <Text style={[s.link, { color: C.orange, marginTop: 6 }]}>Cari puskesmas</Text>
+                  </Pressable>
+                ) : null}
               </InfoBox>
             ) : null}
-            <Card onPress={() => navigation.navigate('KuisGizi', { child })} style={[s.row, { gap: 12 }]}>
-              <IconBox name="check" tone="yellow" size={44} iconSize={22} radius={14} />
-              <View style={{ flex: 1 }}>
-                <Text style={s.h3}>Kuis Gizi</Text>
-                <Text style={s.muted}>Belajar gizi lewat 5 soal singkat</Text>
-              </View>
-              <Icon name="chevron-right" size={20} color={C.muted} />
-            </Card>
-            {data.length ? <GrafikPertumbuhan items={data} nama={child.name} /> : null}
-            <View style={[s.row, { justifyContent: 'space-between', marginBottom: 14, marginTop: 6 }]}>
-              <Text style={s.h2}>Riwayat Pengukuran</Text>
-              <TombolIkon icon="plus" label="Tambah pengukuran" onPress={tambah} />
+            {!hanyaBaca ? (
+              <Card style={[s.row, { gap: 12 }]} onPress={() => navigation.navigate('TambahAnak', { child })}>
+                <IconBox name="puskesmas" tone="blue" size={44} iconSize={22} radius={14} />
+                <View style={{ flex: 1 }}>
+                  <Text style={s.small}>Terdaftar di</Text>
+                  <Text style={s.h3}>{child.facility_name || 'Belum memilih puskesmas'}</Text>
+                </View>
+                <Text style={s.link}>Ubah</Text>
+              </Card>
+            ) : null}
+            {!hanyaBaca ? <AksiAnak child={child} navigation={navigation} /> : null}
+            <View style={{ flexDirection: 'row', gap: 8, marginBottom: 16 }}>
+              <Chip besar label="Pertumbuhan" active={bagian === 'tumbuh'} onPress={() => setBagian('tumbuh')} />
+              <Chip besar label="Riwayat jajan" active={bagian === 'jajan'} onPress={() => setBagian('jajan')} />
             </View>
+            {bagian === 'jajan' ? (
+              <RiwayatJajan child={child} hanyaBaca={hanyaBaca} navigation={navigation} />
+            ) : (
+              <>
+                {ukur.length ? <GrafikPertumbuhan items={ukur} nama={child.name} /> : null}
+                <View style={[s.row, { justifyContent: 'space-between', marginBottom: 14, marginTop: 6 }]}>
+                  <Text style={s.h2}>Riwayat Pengukuran</Text>
+                  {!hanyaBaca ? <TombolIkon icon="plus" label="Tambah pengukuran" onPress={tambah} /> : null}
+                </View>
+              </>
+            )}
           </View>
         )}
-        ListEmptyComponent={<Empty pose="ukur" text="Belum ada data pengukuran." action="Catat Pengukuran" onAction={tambah} />}
-        ListFooterComponent={<Button title="Hapus Profil Anak" variant="danger" onPress={hapus} style={{ marginTop: 8 }} />}
+        ListEmptyComponent={bagian === 'tumbuh' ? (
+          <Empty pose="ukur" text="Belum ada data pengukuran." action={hanyaBaca ? undefined : 'Catat Pengukuran'} onAction={tambah} />
+        ) : null}
+        ListFooterComponent={!hanyaBaca && bagian === 'tumbuh' ? (
+          <View style={{ marginTop: 8, gap: 12 }}>
+            <Button title="Ubah Profil Anak" variant="secondary" onPress={() => navigation.navigate('TambahAnak', { child })} />
+            <Button title="Hapus Profil Anak" variant="danger" onPress={hapus} />
+          </View>
+        ) : null}
         renderItem={({ item }) => {
           const r = ringkasanStatus(item);
           return (
@@ -420,13 +480,36 @@ export function AnakDetailScreen({ navigation, route }) {
   );
 }
 
+// Tombol cepat dari detail anak (orang tua): kuis, jadwal pemeriksaan, home service, konsultasi
+function AksiAnak({ child, navigation }) {
+  const aksi = [
+    { label: 'Buat jadwal', icon: 'calendar', tone: 'blue', onPress: () => navigation.navigate('BuatJadwal', { child }) },
+    { label: 'Dokter ke rumah', icon: 'home', tone: 'green', onPress: () => navigation.navigate('PesanHomeService', { child }) },
+    { label: 'Konsultasi', icon: 'mail', tone: 'orange', onPress: () => navigation.navigate('BukaKonsultasi', { child }) },
+    { label: 'Kuis Gizi', icon: 'check', tone: 'yellow', onPress: () => navigation.navigate('KuisGizi', { child }) },
+  ];
+  return (
+    <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10, marginBottom: 16 }}>
+      {aksi.map((a) => (
+        <Pressable key={a.label} onPress={a.onPress} accessibilityRole="button"
+          style={({ pressed }) => [s.row, s.shadowCard, {
+            gap: 8, paddingVertical: 8, paddingHorizontal: 12, borderRadius: 18, backgroundColor: C.white,
+          }, pressed && { opacity: 0.8 }]}>
+          <IconBox name={a.icon} tone={a.tone} size={32} iconSize={16} radius={10} />
+          <Text style={{ fontFamily: F.semibold, fontSize: 12, color: C.text }}>{a.label}</Text>
+        </Pressable>
+      ))}
+    </View>
+  );
+}
+
 // ---------- Catat pengukuran ----------
 export function TambahPengukuranScreen({ navigation, route }) {
   const { auth } = useAuth();
   // Kalau ada "measurement", layar ini dipakai untuk mengubah pengukuran yang sudah ada
   const { child, measurement: lama } = route.params;
   const ubah = Boolean(lama);
-  const [measuredAt, setMeasuredAt] = useState(ubah ? tgl(lama.measured_at) : hariIni());
+  const [measuredAt, setMeasuredAt] = useState(ubah ? ymdKeDate(lama.measured_at) : awalHari());
   const [weight, setWeight] = useState(ubah ? koma(lama.weight_kg) : '');
   const [height, setHeight] = useState(ubah ? koma(lama.height_cm) : '');
   const [errors, setErrors] = useState({});
@@ -437,9 +520,10 @@ export function TambahPengukuranScreen({ navigation, route }) {
 
   function validate() {
     const e = {};
-    if (!validTanggal(measuredAt)) e.measuredAt = 'Gunakan format TTTT-BB-HH.';
-    else if (measuredAt > hariIni()) e.measuredAt = 'Tanggal tidak boleh di masa depan.';
-    else if (measuredAt < tgl(child.birth_date)) e.measuredAt = 'Tanggal tidak boleh sebelum tanggal lahir anak.';
+    const ymd = measuredAt ? ymdLokal(measuredAt) : '';
+    if (!ymd) e.measuredAt = 'Pilih tanggal pengukuran.';
+    else if (ymd > ymdLokal()) e.measuredAt = 'Tanggal tidak boleh setelah hari ini.';
+    else if (ymd < tgl(child.birth_date)) e.measuredAt = 'Tanggal tidak boleh sebelum tanggal lahir anak.';
     const w = angka(weight);
     if (!weight) e.weight = 'Berat badan wajib diisi.';
     else if (isNaN(w) || w < BATAS.BERAT_MIN || w > BATAS.BERAT_MAKS) {
@@ -457,14 +541,16 @@ export function TambahPengukuranScreen({ navigation, route }) {
     if (!validate()) return;
     setLoading(true);
     try {
-      const isi = { measuredAt, weightKg: angka(weight), heightCm: angka(height) };
+      const isi = { measuredAt: ymdLokal(measuredAt), weightKg: angka(weight), heightCm: angka(height) };
       const hasil = ubah
         ? await Api.updateMeasurement(auth.token, lama.id, isi)
         : await Api.createMeasurement(auth.token, { childId: child.id, ...isi });
       navigation.replace('HasilPengukuran', { child, measurement: hasil });
     } catch (e) {
-      // Pesan dari server ditampilkan apa adanya
-      setServerError(e.message);
+      if (e.fields) {
+        const f = e.fields;
+        setErrors({ measuredAt: f.measured_at, weight: f.weight_kg, height: f.height_cm });
+      } else setServerError(pesanUntukPengguna(e));
     } finally {
       setLoading(false);
     }
@@ -488,8 +574,8 @@ export function TambahPengukuranScreen({ navigation, route }) {
             <Text style={s.muted}>{jenisKelamin(child.sex)} · {usiaBulanTeks(bulan)}</Text>
           </View>
         </Card>
-        <Field label="Tanggal pengukuran" icon="calendar" value={measuredAt} onChangeText={setMeasuredAt}
-          error={errors.measuredAt} placeholder="TTTT-BB-HH" keyboardType="numbers-and-punctuation" maxLength={10} />
+        <KolomWaktu label="Tanggal pengukuran" mode="date" value={measuredAt} onChange={setMeasuredAt} error={errors.measuredAt}
+          minimumDate={ymdKeDate(child.birth_date)} maximumDate={new Date()} />
         <View style={{ flexDirection: 'row', gap: 12 }}>
           <Field style={{ flex: 1 }} label="Berat badan (kg)" icon="scale" value={weight} onChangeText={setWeight}
             error={errors.weight} placeholder="contoh 11,2" keyboardType="decimal-pad" />
@@ -599,7 +685,8 @@ function KartuIndikator({ jenis, z, status }) {
 }
 
 export function HasilPengukuranScreen({ navigation, route }) {
-  const { auth } = useAuth();
+  const { auth, role } = useAuth();
+  const hanyaBaca = role !== 'orang_tua';
   const { child, measurement: m } = route.params;
   const remaja = m.kelompok_usia === 'anak_remaja';
   const periksa = !!m.perlu_periksa;
@@ -621,7 +708,7 @@ export function HasilPengukuranScreen({ navigation, route }) {
             navigation.goBack();
           } catch (e) {
             setMenghapus(false);
-            Alert.alert('Gagal menghapus', e.message);
+            Alert.alert('Gagal menghapus', pesanUntukPengguna(e));
           }
         },
       },
@@ -682,14 +769,20 @@ export function HasilPengukuranScreen({ navigation, route }) {
           <InfoBox tone="blue" text="Ukur lagi bulan depan di posyandu atau puskesmas, supaya grafiknya tetap terpantau." />
         )}
         <Button title="Kembali ke Profil Anak" onPress={() => navigation.goBack()} />
-        <Button title="Cari Fasilitas Kesehatan" variant="secondary" style={{ marginTop: 12 }}
-          onPress={() => navigation.navigate('Tabs', { screen: 'Layanan', params: { jenis: 'puskesmas' } })} />
+        {!hanyaBaca ? (
+          <Button title="Cari Fasilitas Kesehatan" variant="secondary" style={{ marginTop: 12 }}
+            onPress={() => navigation.navigate('Tabs', { screen: 'Fasilitas', params: { jenis: 'puskesmas' } })} />
+        ) : null}
 
-        <Text style={[s.muted, { textAlign: 'center', marginTop: 24, marginBottom: 10 }]}>Salah input?</Text>
-        <View style={{ flexDirection: 'row', gap: 12 }}>
-          <Button title="Ubah" variant="secondary" onPress={ubah} disabled={menghapus} style={{ flex: 1 }} />
-          <Button title="Hapus" variant="danger" onPress={hapus} loading={menghapus} style={{ flex: 1 }} />
-        </View>
+        {!hanyaBaca ? (
+          <>
+            <Text style={[s.muted, { textAlign: 'center', marginTop: 24, marginBottom: 10 }]}>Salah input?</Text>
+            <View style={{ flexDirection: 'row', gap: 12 }}>
+              <Button title="Ubah" variant="secondary" onPress={ubah} disabled={menghapus} style={{ flex: 1 }} />
+              <Button title="Hapus" variant="danger" onPress={hapus} loading={menghapus} style={{ flex: 1 }} />
+            </View>
+          </>
+        ) : null}
       </ScrollView>
     </Screen>
   );

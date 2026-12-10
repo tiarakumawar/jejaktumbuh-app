@@ -1,15 +1,20 @@
 // Layar Beranda, artikel, dan fasilitas kesehatan
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { FlatList, Linking, Pressable, RefreshControl, ScrollView, Text, View } from 'react-native';
 import * as Api from '../services/ApiService';
+import { pesanUntukPengguna } from '../utils/pesanError';
 import { useAuth } from '../context/AuthContext';
+import { useAnak } from '../context/AnakContext';
 import { Icon } from '../components/icons';
 import {
-  AppBar, Avatar, Bulatan, Button, C, Card, Chip, Dekor, Empty, ErrorBox, F, IconBox, Loading, Maskot, NADA, Screen,
+  AppBar, Avatar, Bulatan, Button, C, Card, Chip, Dekor, Empty, ErrorBox, F, IconBox, InfoBox, Loading, Maskot, NADA, Screen,
   SearchBar, SectionHeader, s,
 } from '../components/ui';
 import { BULAN, KartuAnak, ringkasanStatus, tgl, tglIndo } from './anak';
 import { buatIndeks, cari as cariFuzzy } from '../utils/fuzzySearch';
+import { JENIS, gayaJenis, teksBiaya } from '../utils/fasilitas';
+
+export { JENIS };
 
 export const KATEGORI = { gizi: 'Gizi', tumbuh_kembang: 'Tumbuh Kembang', gigi: 'Gigi' };
 const GAYA_KATEGORI = {
@@ -17,22 +22,7 @@ const GAYA_KATEGORI = {
   tumbuh_kembang: { icon: 'ruler', tone: 'blue' },
   gigi: { icon: 'tooth', tone: 'red' },
 };
-export const JENIS = {
-  posyandu: 'Posyandu',
-  puskesmas: 'Puskesmas',
-  klinik_tumbuh_kembang: 'Klinik Tumbuh Kembang',
-  dokter_gigi_anak: 'Dokter Gigi Anak',
-  rumah_sakit: 'Rumah Sakit',
-};
-const GAYA_JENIS = {
-  posyandu: { icon: 'baby', tone: 'green' },
-  puskesmas: { icon: 'puskesmas', tone: 'primary' },
-  klinik_tumbuh_kembang: { icon: 'ruler', tone: 'orange' },
-  dokter_gigi_anak: { icon: 'tooth', tone: 'red' },
-  rumah_sakit: { icon: 'rumah-sakit', tone: 'primary' },
-};
 const gayaKategori = (k) => GAYA_KATEGORI[k] || { icon: 'book', tone: 'primary' };
-const gayaJenis = (k) => GAYA_JENIS[k] || { icon: 'map-pin', tone: 'primary' };
 
 // Perkiraan lama baca: sekitar 200 kata per menit
 const menitBaca = (a) => Math.max(1, Math.round(String(a.content || '').split(/\s+/).length / 200));
@@ -58,7 +48,7 @@ export function useLoad(fn, deps) {
     try {
       setData(await fn());
     } catch (e) {
-      setError(e.message);
+      setError(pesanUntukPengguna(e));
     } finally {
       setRefreshing(false);
     }
@@ -99,43 +89,107 @@ function saranUkurBerikutnya(m) {
   return `Sudah lewat dari ${teks}, yuk ukur lagi`;
 }
 
-// ---------- Tab Beranda ----------
-async function muatBeranda(token) {
-  const [anak, artikel] = await Promise.all([Api.getChildren(token), Api.getArticles('')]);
-  let terakhir = null;
-  if (anak.length) {
-    const ukur = await Api.getMeasurements(token, anak[0].id);
-    terakhir = ukur[0] || null;
-  }
-  return { anak, artikel, terakhir };
+// ---------- Tab Beranda (orang tua) ----------
+// Kartu anak bisa digeser kiri-kanan, satu kartu per anak. Anak yang tampil menjadi anak terpilih.
+function KarouselAnak({ anak, terpilih, ukur, onPilih, onBuka }) {
+  const [lebar, setLebar] = useState(0);
+  const ref = useRef(null);
+  const indeks = Math.max(0, anak.findIndex((a) => a.id === terpilih?.id));
+
+  // Ikuti anak terpilih (misalnya setelah aplikasi dibuka ulang atau titik ditekan)
+  useEffect(() => {
+    if (lebar && ref.current) ref.current.scrollToOffset({ offset: indeks * lebar, animated: false });
+  }, [lebar, indeks]);
+
+  const selesaiGeser = (e) => {
+    const i = Math.round(e.nativeEvent.contentOffset.x / (lebar || 1));
+    const a = anak[Math.min(Math.max(i, 0), anak.length - 1)];
+    if (a && a.id !== terpilih?.id) onPilih(a.id);
+  };
+
+  return (
+    <View onLayout={(e) => setLebar(Math.floor(e.nativeEvent.layout.width))}>
+      {lebar ? (
+        <FlatList
+          ref={ref}
+          horizontal
+          pagingEnabled
+          showsHorizontalScrollIndicator={false}
+          data={anak}
+          keyExtractor={(a) => a.id}
+          getItemLayout={(_, i) => ({ length: lebar, offset: lebar * i, index: i })}
+          initialScrollIndex={indeks}
+          onMomentumScrollEnd={selesaiGeser}
+          renderItem={({ item }) => {
+            const m = ukur[item.id] || null;
+            return (
+              <View style={{ width: lebar }}>
+                <KartuAnak child={item} m={m} ring={ringkasanStatus(m)}
+                  statKetiga={[m ? tglSingkat(m.measured_at) : '-', 'Terakhir']} onPress={() => onBuka(item)} />
+              </View>
+            );
+          }}
+        />
+      ) : null}
+      {anak.length > 1 ? (
+        <View style={[s.row, { justifyContent: 'center', gap: 6, marginTop: -8, marginBottom: 18 }]}>
+          {anak.map((a, i) => (
+            <Pressable key={a.id} onPress={() => onPilih(a.id)} hitSlop={6} accessibilityRole="button"
+              accessibilityLabel={`Pilih ${a.name}`} accessibilityState={{ selected: i === indeks }}
+              style={{ width: i === indeks ? 20 : 8, height: 8, borderRadius: 4, backgroundColor: i === indeks ? C.primary : C.border }} />
+          ))}
+        </View>
+      ) : null}
+    </View>
+  );
 }
 
 export function BerandaScreen({ navigation }) {
   const { auth } = useAuth();
-  const { data, error, refreshing, reload, muatDiam } = useLoad(() => muatBeranda(auth.token), [auth.token]);
-  // Muat ulang diam-diam saat kembali ke Beranda, supaya pengukuran baru langsung terlihat
-  useEffect(() => navigation.addListener('focus', () => { if (data) muatDiam(); }), [navigation, data]); // eslint-disable-line react-hooks/exhaustive-deps
+  const { anak, error: errorAnak, terpilih, pilih, muatUlang } = useAnak();
+  const artikel = useLoad(() => Api.getArticles(''), []);
+  const [ukur, setUkur] = useState({}); // pengukuran terakhir per id anak
+  const [segar, setSegar] = useState(false);
 
-  if (error && !data) return <Screen><ErrorBox message={error} onRetry={reload} /></Screen>;
-  if (!data) return <Screen><Loading /></Screen>;
+  const idAnak = (anak || []).map((a) => a.id).join(',');
+  const muatUkur = useCallback(async () => {
+    const ids = idAnak ? idAnak.split(',') : [];
+    if (!ids.length) return;
+    const hasil = await Promise.all(ids.map((id) => Api.getLatestMeasurement(auth.token, id).catch(() => null)));
+    setUkur(Object.fromEntries(ids.map((id, i) => [id, hasil[i]])));
+  }, [idAnak, auth.token]);
+  useEffect(() => { muatUkur(); }, [muatUkur]);
+
+  // Muat ulang diam-diam saat kembali ke Beranda, supaya anak dan pengukuran baru langsung terlihat
+  const muatUkurRef = useRef(muatUkur);
+  muatUkurRef.current = muatUkur;
+  useEffect(() => navigation.addListener('focus', () => { muatUlang(); muatUkurRef.current(); }), [navigation, muatUlang]);
+
+  async function segarkan() {
+    setSegar(true);
+    await Promise.all([muatUlang(), muatUkur(), artikel.muatDiam()]);
+    setSegar(false);
+  }
+
+  if (errorAnak && !anak) return <Screen><ErrorBox message={errorAnak} onRetry={muatUlang} /></Screen>;
+  if (!anak) return <Screen><Loading /></Screen>;
   const nama = auth.user.name || auth.user.email;
-  const anak = data.anak[0];
-  const m = data.terakhir;
-  const ring = ringkasanStatus(m);
+  const m = terpilih ? ukur[terpilih.id] || null : null;
+  const bukaAnak = (child) => navigation.navigate('AnakDetail', { child });
 
   const menu = [
     { label: 'Ukur', icon: 'ruler', tone: 'blue',
-      onPress: () => (anak ? navigation.navigate('TambahPengukuran', { child: anak }) : navigation.navigate('TambahAnak')) },
+      onPress: () => (terpilih ? navigation.navigate('TambahPengukuran', { child: terpilih }) : navigation.navigate('TambahAnak')) },
     { label: 'Gizi', icon: 'apple', tone: 'green', onPress: () => navigation.navigate('Artikel', { kategori: 'gizi' }) },
     { label: 'Gigi', icon: 'tooth', tone: 'red', onPress: () => navigation.navigate('Artikel', { kategori: 'gigi' }) },
     { label: 'Jajanan', icon: 'cookie', tone: 'orange', onPress: () => navigation.navigate('CekJajan') },
-    { label: 'Kuis', icon: 'check', tone: 'yellow', onPress: () => navigation.navigate('KuisGizi', { child: anak }) },
+    { label: 'Kuis', icon: 'check', tone: 'yellow', onPress: () => navigation.navigate('KuisGizi', { child: terpilih }) },
   ];
 
   return (
     <Screen>
       <ScrollView contentContainerStyle={s.tabContent}
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={reload} />}>
+        refreshControl={<RefreshControl refreshing={segar || artikel.refreshing} onRefresh={segarkan} />}>
         <View style={[s.row, { gap: 12, marginBottom: 18 }]}>
           <Avatar name={nama} size={48} />
           <View style={{ flex: 1 }}>
@@ -144,9 +198,9 @@ export function BerandaScreen({ navigation }) {
           </View>
         </View>
 
-        {anak ? (
-          <KartuAnak child={anak} m={m} ring={ring} statKetiga={[m ? tglSingkat(m.measured_at) : '-', 'Terakhir']}
-            onPress={() => navigation.navigate('AnakDetail', { child: anak })} />
+        {errorAnak ? <InfoBox tone="orange" icon="alert" text={errorAnak} /> : null}
+        {anak.length ? (
+          <KarouselAnak anak={anak} terpilih={terpilih} ukur={ukur} onPilih={pilih} onBuka={bukaAnak} />
         ) : (
           <Pressable onPress={() => navigation.navigate('TambahAnak')}
             style={({ pressed }) => [{ backgroundColor: C.greenCard, borderRadius: 28, padding: 20, marginBottom: 20, overflow: 'hidden', minHeight: 140, justifyContent: 'center' }, pressed && { opacity: 0.92 }]}>
@@ -159,7 +213,7 @@ export function BerandaScreen({ navigation }) {
           </Pressable>
         )}
 
-        <SectionHeader title="Layanan" />
+        <SectionHeader title="Menu" />
         <View style={[s.row, { justifyContent: 'space-between', marginBottom: 20 }]}>
           {menu.map((x) => (
             <Pressable key={x.label} onPress={x.onPress} accessibilityRole="button"
@@ -170,14 +224,14 @@ export function BerandaScreen({ navigation }) {
           ))}
         </View>
 
-        {anak && m ? (
-          <Pressable onPress={() => navigation.navigate('TambahPengukuran', { child: anak })}
+        {terpilih && m ? (
+          <Pressable onPress={() => navigation.navigate('TambahPengukuran', { child: terpilih })}
             style={({ pressed }) => [s.row, { gap: 12, backgroundColor: C.primaryLight, borderRadius: 24, padding: 16, marginBottom: 22 }, pressed && { opacity: 0.85 }]}>
             <View style={{ width: 48, height: 48, borderRadius: 16, backgroundColor: C.primary, alignItems: 'center', justifyContent: 'center' }}>
               <Icon name="calendar" size={24} color={C.text} />
             </View>
             <View style={{ flex: 1 }}>
-              <Text style={{ fontFamily: F.judulSemi, fontSize: 16, color: C.text }}>Jadwal ukur berikutnya</Text>
+              <Text style={{ fontFamily: F.judulSemi, fontSize: 16, color: C.text }}>Jadwal ukur {terpilih.name}</Text>
               <Text style={[s.small, { marginTop: 2 }]}>{saranUkurBerikutnya(m)}</Text>
             </View>
             <View style={{ width: 36, height: 36, borderRadius: 18, backgroundColor: C.white, alignItems: 'center', justifyContent: 'center' }}>
@@ -187,7 +241,11 @@ export function BerandaScreen({ navigation }) {
         ) : null}
 
         <SectionHeader title="Artikel untukmu" action="Lihat semua" onAction={() => navigation.navigate('Artikel')} />
-        {data.artikel.length ? data.artikel.slice(0, 3).map((a) => (
+        {artikel.error && !artikel.data ? (
+          <InfoBox tone="orange" icon="alert" text={artikel.error}>
+            <Pressable onPress={artikel.reload} hitSlop={8}><Text style={[s.link, { color: C.orange, marginTop: 6 }]}>Coba lagi</Text></Pressable>
+          </InfoBox>
+        ) : !artikel.data ? <Loading /> : artikel.data.length ? artikel.data.slice(0, 3).map((a) => (
           <KartuArtikel key={a.id} item={a} onPress={() => navigation.navigate('ArtikelDetail', { id: a.id })} />
         )) : <Empty icon="book" text="Belum ada artikel." />}
       </ScrollView>
@@ -322,8 +380,8 @@ export function ArtikelDetailScreen({ navigation, route }) {
   );
 }
 
-// ---------- Tab Fasilitas ----------
-export function LayananScreen({ navigation, route }) {
+// ---------- Tab Fasilitas (daftar fasilitas kesehatan) ----------
+export function FasilitasScreen({ navigation, route }) {
   const [jenis, setJenis] = useState(route.params?.jenis || '');
   const [cari, setCari] = useState('');
   useEffect(() => {
@@ -401,12 +459,39 @@ export function LayananScreen({ navigation, route }) {
   );
 }
 
+// Daftar layanan fasilitas dari backend (ditambah petugas fasilitas itu)
+function DaftarLayanan({ facilityId, onPilih }) {
+  const { data, error, reload } = useLoad(() => Api.getFacilityServices(facilityId), [facilityId]);
+  if (error && !data) {
+    return (
+      <InfoBox tone="orange" icon="alert" text={error}>
+        <Pressable onPress={reload} hitSlop={8}><Text style={[s.link, { color: C.orange, marginTop: 6 }]}>Coba lagi</Text></Pressable>
+      </InfoBox>
+    );
+  }
+  if (!data) return <View style={{ height: 80 }}><Loading /></View>;
+  if (!data.length) return <Empty icon="activity" text="Fasilitas ini belum mencantumkan layanan di JejakTumbuh." />;
+  return data.map((l) => (
+    <Card key={l.id} onPress={onPilih ? () => onPilih(l) : undefined} style={[s.row, { gap: 12, padding: 14 }]}>
+      <IconBox name="activity" tone="green" size={44} iconSize={20} radius={14} />
+      <View style={{ flex: 1 }}>
+        <Text style={s.h3}>{l.name}</Text>
+        {l.schedule ? <Text style={[s.small, { marginTop: 2 }]}>Jadwal: {l.schedule}</Text> : null}
+        <Text style={[s.small, { marginTop: 2 }]}>Biaya: {teksBiaya(l.fee)}</Text>
+      </View>
+      {onPilih ? <Icon name="chevron-right" size={20} color={C.muted} /> : null}
+    </Card>
+  ));
+}
+
 export function FasilitasDetailScreen({ navigation, route }) {
+  const { role } = useAuth();
+  const orangTua = role === 'orang_tua';
   const f = route.params.item;
   const g = gayaJenis(f.type);
   const baris = [
     ['map-pin', 'Alamat', [f.address, f.city].filter(Boolean).join(', ')],
-    ['activity', 'Layanan', f.services],
+    ['activity', 'Layanan umum', f.services],
     ['clock', 'Jadwal', f.schedule],
     ['phone', 'Telepon', f.phone],
     ['navigation', 'Koordinat', f.latitude ? `${f.latitude}, ${f.longitude}` : ''],
@@ -437,8 +522,16 @@ export function FasilitasDetailScreen({ navigation, route }) {
             </View>
           ))}
         </Card>
+        <SectionHeader title="Layanan di fasilitas ini" style={{ marginTop: 6 }} />
+        <DaftarLayanan facilityId={f.id} onPilih={orangTua
+          ? (l) => navigation.navigate('BuatJadwal', { facility: { id: f.id, name: f.name }, serviceId: l.id })
+          : undefined} />
+        {orangTua ? (
+          <Button title="Buat Jadwal Pemeriksaan" style={{ marginBottom: 14, marginTop: 4 }}
+            onPress={() => navigation.navigate('BuatJadwal', { facility: { id: f.id, name: f.name } })} />
+        ) : null}
         {f.phone ? (
-          <Button title="Telepon" onPress={() => Linking.openURL(`tel:${f.phone.replace(/[^\d+]/g, '')}`)} style={{ marginBottom: 14 }} />
+          <Button title="Telepon" variant={orangTua ? 'secondary' : 'primary'} onPress={() => Linking.openURL(`tel:${f.phone.replace(/[^\d+]/g, '')}`)} style={{ marginBottom: 14 }} />
         ) : null}
         <Button title="Buka di Google Maps" variant="secondary" onPress={() => Linking.openURL(peta)} />
       </ScrollView>

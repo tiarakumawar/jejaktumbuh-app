@@ -1,9 +1,16 @@
 // Layar Cek Jajanan: menilai kadar gula, garam, dan lemak jajanan dari label gizi
 // memakai API CekJajan milik Kelompok MandaBita (lihat cekJajanCepat di ApiService.js).
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { KeyboardAvoidingView, Platform, Pressable, ScrollView, Text, View } from 'react-native';
 import * as Api from '../services/ApiService';
-import { AppBar, Bubble, Button, C, Card, ErrorBox, F, Field, Maskot, NADA, Screen, s } from '../components/ui';
+import { pesanUntukPengguna } from '../utils/pesanError';
+import { useAuth } from '../context/AuthContext';
+import { useAnak } from '../context/AnakContext';
+import { AppBar, Bubble, Button, C, Card, Chip, ErrorBox, F, Field, InfoBox, Loading, Maskot, NADA, Screen, s } from '../components/ui';
+import { KolomWaktu } from '../components/pemilihWaktu';
+import { FormShell, PesanForm, PilihAnak } from '../components/formulir';
+import { awalHari, ymdLokal } from '../utils/waktu';
+import { LABEL_PERKIRAAN, nadaNutri } from './riwayatJajan';
 import { koma } from './anak';
 
 // Warna dari field "warna" di respons CekJajan
@@ -97,7 +104,10 @@ function Hasil({ data }) {
 
 const KOSONG = { takaranSaji: '', gula: '', natrium: '', lemak: '' };
 
-export function CekJajanScreen({ navigation }) {
+export function CekJajanScreen({ navigation, route }) {
+  const { auth, role } = useAuth();
+  // Tombol simpan hanya untuk orang tua yang login. Tanpa login, Cek Jajanan tetap bisa dipakai.
+  const bolehSimpan = Boolean(auth) && role === 'orang_tua';
   const [f, setF] = useState(KOSONG);
   const [satuan, setSatuan] = useState('g');
   const [err, setErr] = useState({});
@@ -121,17 +131,19 @@ export function CekJajanScreen({ navigation }) {
     if (Object.keys(e).length) return;
     setLoading(true);
     try {
-      const data = await Api.cekJajanCepat({
+      // Angka yang sama dengan yang dikirim ke CekJajan disimpan bersama hasilnya untuk riwayat jajan
+      const input = {
         takaranSaji: angka(f.takaranSaji),
         satuan,
         gula: angka(f.gula),
         natrium: angka(f.natrium),
         lemak: angka(f.lemak),
-      });
-      setHasil(data);
+      };
+      const data = await Api.cekJajanCepat(input);
+      setHasil({ data, input });
     } catch (ex) {
       setHasil(null);
-      setError(ex.message);
+      setError(pesanUntukPengguna(ex));
     } finally {
       setLoading(false);
     }
@@ -178,7 +190,14 @@ export function CekJajanScreen({ navigation }) {
           </View>
 
           {error ? <ErrorBox message={error} onRetry={nilai} /> : null}
-          {hasil ? <Hasil data={hasil} /> : null}
+          {hasil ? <Hasil data={hasil.data} /> : null}
+          {hasil && bolehSimpan ? (
+            <Button title="Simpan ke riwayat anak" variant="secondary" style={{ marginBottom: 4 }}
+              onPress={() => navigation.navigate('SimpanJajan', { input: hasil.input, hasil: hasil.data, childId: route.params?.child?.id })} />
+          ) : null}
+          {hasil && !auth ? (
+            <Text style={[s.small, { textAlign: 'center', marginTop: 4 }]}>Masuk sebagai orang tua untuk menyimpan hasil ini ke riwayat anak.</Text>
+          ) : null}
 
           <View style={[s.row, { gap: 6, marginVertical: 16 }]}>
             <Maskot pose="berpikir" size={88} />
@@ -189,5 +208,119 @@ export function CekJajanScreen({ navigation }) {
         </ScrollView>
       </KeyboardAvoidingView>
     </Screen>
+  );
+}
+
+// ---------- Simpan hasil Cek Jajanan ke riwayat anak (orang tua) ----------
+// params: input (angka label gizi yang dikirim ke CekJajan), hasil (respons CekJajan apa adanya), childId (opsional)
+export function SimpanJajanScreen({ navigation, route }) {
+  const { auth } = useAuth();
+  const { anak, terpilih } = useAnak();
+  const { input, hasil, childId: anakAwal } = route.params;
+  const [childId, setChildId] = useState(anakAwal || terpilih?.id || null);
+  const [nama, setNama] = useState('');
+  const [tanggal, setTanggal] = useState(awalHari());
+  const [porsi, setPorsi] = useState('1');
+  const [errors, setErrors] = useState({});
+  const [serverError, setServerError] = useState('');
+  const [loading, setLoading] = useState(false);
+  const [tersimpan, setTersimpan] = useState(null);
+  useEffect(() => { if (!childId && terpilih) setChildId(terpilih.id); }, [childId, terpilih]);
+  const hapusError = (k) => setErrors((e) => ({ ...e, [k]: undefined }));
+
+  function validate() {
+    const e = {};
+    const p = angka(porsi);
+    if (!childId) e.child = 'Pilih anak.';
+    if (nama.trim().length < 2) e.nama = 'Tulis nama jajanan, minimal 2 huruf.';
+    if (!tanggal) e.tanggal = 'Pilih tanggal makan.';
+    else if (ymdLokal(tanggal) > ymdLokal()) e.tanggal = 'Tanggal makan tidak boleh setelah hari ini.';
+    if (!String(porsi).trim()) e.porsi = 'Isi jumlah porsi.';
+    else if (!Number.isFinite(p) || p <= 0) e.porsi = 'Jumlah porsi harus angka lebih dari 0.';
+    else if (p > 20) e.porsi = 'Jumlah porsi terlalu banyak. Periksa lagi.';
+    setErrors(e);
+    return Object.keys(e).length === 0;
+  }
+
+  async function simpan() {
+    setServerError('');
+    if (!validate()) return;
+    setLoading(true);
+    try {
+      await Api.createSnackLog(auth.token, {
+        childId,
+        eatenAt: ymdLokal(tanggal),
+        name: nama.trim(),
+        servingSize: input.takaranSaji,
+        servingUnit: input.satuan,
+        portions: angka(porsi),
+        gula: input.gula,
+        natrium: input.natrium,
+        lemak: input.lemak,
+        hasil,
+      });
+      setTersimpan((anak || []).find((a) => a.id === childId) || { id: childId, name: 'anak' });
+    } catch (e) {
+      if (e.fields) {
+        const fl = e.fields;
+        setErrors({ child: fl.child, nama: fl.name, tanggal: fl.eaten_at, porsi: fl.portions });
+      } else setServerError(pesanUntukPengguna(e));
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  const back = () => navigation.goBack();
+  if (tersimpan) {
+    return (
+      <FormShell title="Tersimpan" onBack={back}>
+        <View style={{ alignItems: 'center', marginVertical: 16 }}>
+          <Maskot pose="senang" size={120} />
+          <Text style={[s.h2, { marginTop: 12, textAlign: 'center' }]}>{nama.trim()} tersimpan di riwayat jajan {tersimpan.name}</Text>
+        </View>
+        <InfoBox text={`${LABEL_PERKIRAAN}.`} />
+        <Button title="Lihat Riwayat Jajan" onPress={() => navigation.replace('AnakDetail', { child: tersimpan, bagian: 'jajan' })} />
+        <Button title="Cek Jajanan Lain" variant="secondary" onPress={back} style={{ marginTop: 12 }} />
+      </FormShell>
+    );
+  }
+  if (!anak) return <Screen><View style={s.content}><AppBar title="Simpan ke Riwayat" onBack={back} /></View><Loading /></Screen>;
+
+  const p = angka(porsi);
+  const kali = Number.isFinite(p) && p > 0 ? p : 0;
+  return (
+    <FormShell title="Simpan ke Riwayat" onBack={back}>
+      <Card style={{ padding: 16 }}>
+        <View style={[s.row, { justifyContent: 'space-between', marginBottom: 8 }]}>
+          <Text style={s.h3}>Label gizi per sajian</Text>
+          {hasil?.nutri_level ? <Chip label={`Level ${hasil.nutri_level}`} tone={nadaNutri(hasil.nutri_level)} /> : null}
+        </View>
+        <Text style={s.small}>{`Takaran saji ${koma(input.takaranSaji)} ${input.satuan}`}</Text>
+        <Text style={s.small}>{`Gula ${koma(input.gula)} g · Natrium ${koma(input.natrium)} mg · Lemak ${koma(input.lemak)} g`}</Text>
+        {kali ? (
+          <Text style={[s.small, { marginTop: 6, fontFamily: F.semibold, color: C.text }]}>
+            {`Untuk ${koma(kali)} porsi: gula ${koma(Math.round(input.gula * kali * 10) / 10)} g, natrium ${koma(Math.round(input.natrium * kali * 10) / 10)} mg, lemak ${koma(Math.round(input.lemak * kali * 10) / 10)} g`}
+          </Text>
+        ) : null}
+      </Card>
+      <PilihAnak anak={anak} value={childId} onChange={(id) => { setChildId(id); hapusError('child'); }} error={errors.child}
+        onTambah={() => navigation.navigate('TambahAnak')} />
+      {anak.length ? (
+        <>
+          <Field label="Nama jajanan" icon="cookie" value={nama} maxLength={100} onChangeText={(t) => { setNama(t); hapusError('nama'); }}
+            error={errors.nama} placeholder="Contoh: wafer cokelat" />
+          <KolomWaktu label="Tanggal makan" mode="date" value={tanggal} maximumDate={new Date()} error={errors.tanggal}
+            onChange={(d) => { setTanggal(d); hapusError('tanggal'); }} />
+          <Field label="Jumlah porsi yang dimakan" icon="scale" value={porsi} keyboardType="decimal-pad"
+            onChangeText={(t) => { setPorsi(t); hapusError('porsi'); }} error={errors.porsi}
+            hint="1 porsi = 1 takaran saji di label. Boleh pecahan, misalnya 0,5." />
+          <View style={{ flexDirection: 'row', gap: 8, marginTop: -6, marginBottom: 16 }}>
+            {['0,5', '1', '2'].map((v) => <Chip key={v} label={`${v} porsi`} active={porsi === v} onPress={() => { setPorsi(v); hapusError('porsi'); }} />)}
+          </View>
+          <PesanForm teks={serverError} />
+          <Button title="Simpan" onPress={simpan} loading={loading} />
+        </>
+      ) : null}
+    </FormShell>
   );
 }

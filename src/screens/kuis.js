@@ -4,14 +4,16 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { Image, Modal, Pressable, ScrollView, Text, View } from 'react-native';
 import * as Api from '../services/ApiService';
+import { pesanUntukPengguna } from '../utils/pesanError';
 import { Icon } from '../components/icons';
 import {
   AppBar, Bulatan, Button, C, Card, Chip, Dekor, Empty, ErrorBox, F, InfoBox, Loading, Maskot, Screen, s,
 } from '../components/ui';
-import { bulanSejak } from './anak';
+import { useAnak } from '../context/AnakContext';
+import { KELAS_TERSEDIA, rekomendasiKelas } from '../utils/kelas';
 
 const JUMLAH_SOAL = 5;
-const KELAS = [1, 2, 3, 4, 5, 6];
+const KELAS = KELAS_TERSEDIA; // kelas yang didukung LiterasiGizi
 const HURUF = ['A', 'B', 'C', 'D'];
 const TINGKAT = { 1: 'Mudah', 2: 'Sedang', 3: 'Sulit' };
 // Emoji untuk topik yang sudah dikenal; topik lain tampil tanpa emoji
@@ -19,15 +21,6 @@ const EMOJI_TOPIK = {
   'air-putih': '🥛', jajanan: '🍬', 'label-gizi': '🏷️', 'minuman-manis': '🧃', protein: '🍗', 'sayur-buah': '🥦',
 };
 const emojiTopik = (t) => EMOJI_TOPIK[t] || '';
-
-// Kelas otomatis untuk anak 6-12 tahun: kelas = usia - 6, dibatasi 1 sampai 6.
-// Di luar rentang itu hasilnya null dan kelas dipilih manual.
-export function kelasDariUsia(child) {
-  if (!child?.birth_date) return null;
-  const usia = Math.floor(bulanSejak(child.birth_date) / 12);
-  if (usia < 6 || usia > 12) return null;
-  return Math.min(6, Math.max(1, usia - 6));
-}
 
 // Urutan pilihan diacak di aplikasi karena di data LiterasiGizi jawaban benar sering berada di
 // pilihan pertama. "urutan" menyimpan indeks asli untuk setiap posisi tampilan, sehingga jawaban
@@ -61,14 +54,13 @@ function Konfeti({ titik }) {
 function TidakTersedia({ detail, onRetry }) {
   return (
     <View>
-      <Empty pose="sedih" text="Layanan Aiko belum tersedia, coba lagi nanti." action="Coba lagi" onAction={onRetry} />
-      {detail ? <Text style={[s.small, { textAlign: 'center' }]}>{detail}</Text> : null}
+      <Empty pose="sedih" text={detail || 'Layanan Kuis Gizi (dari kelompok Aiko) sedang tidak bisa dihubungi. Fitur lain tetap bisa dipakai.'}
+        action="Coba lagi" onAction={onRetry} />
     </View>
   );
 }
 
-function PilihKuis({ child, kelasOtomatis, topik, pilihanTopik, setTopik, kelas, setKelas, onMulai, memuat, error }) {
-  const usiaInfo = child ? `${child.name}, ` : '';
+function PilihKuis({ saran, topik, pilihanTopik, setTopik, kelas, setKelas, onMulai, memuat, error }) {
   return (
     <View>
       <View style={{ backgroundColor: '#8DC5FF', borderRadius: 28, padding: 20, minHeight: 132, marginBottom: 22, overflow: 'hidden', justifyContent: 'center' }}>
@@ -92,12 +84,12 @@ function PilihKuis({ child, kelasOtomatis, topik, pilihanTopik, setTopik, kelas,
       <Text style={[s.h3, { marginBottom: 12 }]}>Pilih kelas</Text>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 18 }}>
         {KELAS.map((k) => (
-          <Chip besar key={k} label={`Kelas ${k}`} active={kelas === k} onPress={() => setKelas(k)} />
+          <Chip besar key={k} label={`Kelas ${k}${saran?.kelas === k ? ' ✨' : ''}`} active={kelas === k} onPress={() => setKelas(k)} />
         ))}
       </View>
       <InfoBox tone="green" icon={null}
-        text={kelasOtomatis
-          ? `✨ ${usiaInfo}kelas ${kelasOtomatis} dipilih otomatis dari usia. Bisa diganti.`
+        text={saran
+          ? `✨ ${saran.alasan}${saran.alasan.endsWith('.') ? '' : '.'} Kamu tetap bisa memilih kelas lain.`
           : '✨ Pilih kelas sesuai anak (kuis untuk usia sekolah dasar).'} />
 
       {error ? <ErrorBox message={error} onRetry={onMulai} /> : null}
@@ -247,14 +239,21 @@ function Skor({ skor, total, onUlang, onKembali }) {
 }
 
 export function KuisGiziScreen({ navigation, route }) {
-  const child = route.params?.child || null;
-  const kelasOtomatis = kelasDariUsia(child);
+  const anakCtx = useAnak();
+  const child = route.params?.child || anakCtx?.terpilih || null;
+  const saran = rekomendasiKelas(child);
 
   const [tahap, setTahap] = useState('muat'); // muat | tidak | pilih | soal | selesai
   const [detail, setDetail] = useState('');
   const [topik, setTopik] = useState([]);
   const [pilihanTopik, setPilihanTopik] = useState('');
-  const [kelas, setKelas] = useState(kelasOtomatis);
+  const [kelas, setKelasState] = useState(saran?.kelas ?? null);
+  const [kelasManual, setKelasManual] = useState(false);
+  const setKelas = (k) => { setKelasManual(true); setKelasState(k); };
+  // Anak terpilih bisa baru selesai dimuat: pakai saran selama orang tua belum memilih sendiri
+  useEffect(() => {
+    if (!kelasManual && saran?.kelas) setKelasState(saran.kelas);
+  }, [saran?.kelas, kelasManual]);
   const [soal, setSoal] = useState([]);
   const [indeks, setIndeks] = useState(0);
   const [dipilih, setDipilih] = useState(null);
@@ -268,7 +267,7 @@ export function KuisGiziScreen({ navigation, route }) {
     setTahap('muat');
     setDetail('');
     if (!Api.aikoSiap()) {
-      setDetail('URL atau API key LiterasiGizi belum diisi.');
+      setDetail('Kuis Gizi belum disiapkan di aplikasi ini.');
       setTahap('tidak');
       return;
     }
@@ -276,7 +275,7 @@ export function KuisGiziScreen({ navigation, route }) {
       setTopik(await Api.getTopikAiko());
       setTahap('pilih');
     } catch (e) {
-      setDetail(e.message);
+      setDetail(pesanUntukPengguna(e));
       setTahap('tidak');
     }
   }, []);
@@ -299,7 +298,7 @@ export function KuisGiziScreen({ navigation, route }) {
       setSkor(0);
       setTahap('soal');
     } catch (e) {
-      setError(e.message);
+      setError(pesanUntukPengguna(e));
     } finally {
       setMemuat(false);
     }
@@ -316,7 +315,7 @@ export function KuisGiziScreen({ navigation, route }) {
       setHasil({ ...r, correctIndex: q.urutan.indexOf(r.correctIndex) });
       if (r.isCorrect) setSkor((x) => x + 1);
     } catch (e) {
-      setError(e.message);
+      setError(pesanUntukPengguna(e));
     } finally {
       setMemuat(false);
     }
@@ -342,7 +341,7 @@ export function KuisGiziScreen({ navigation, route }) {
   if (tahap === 'tidak') isi = <TidakTersedia detail={detail} onRetry={muatTopik} />;
   if (tahap === 'pilih') {
     isi = (
-      <PilihKuis child={child} kelasOtomatis={kelasOtomatis} topik={topik} pilihanTopik={pilihanTopik}
+      <PilihKuis saran={saran} topik={topik} pilihanTopik={pilihanTopik}
         setTopik={setPilihanTopik} kelas={kelas} setKelas={setKelas} onMulai={mulai} memuat={memuat} error={error} />
     );
   }

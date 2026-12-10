@@ -2,8 +2,9 @@
 import React, { useState } from 'react';
 import { KeyboardAvoidingView, Platform, Pressable, ScrollView, Text, View } from 'react-native';
 import { useAuth } from '../context/AuthContext';
+import { pesanUntukPengguna } from '../utils/pesanError';
 import { Icon } from '../components/icons';
-import { AppBar, Bubble, Button, C, Card, Dekor, F, Field, Maskot, Screen, s } from '../components/ui';
+import { AppBar, Bubble, Button, C, Card, Dekor, F, Field, InfoBox, Maskot, Screen, s } from '../components/ui';
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -21,7 +22,7 @@ function Shell({ children, hiasan }) {
 }
 
 // Kolom kata sandi dengan tombol lihat/sembunyikan
-function PasswordField(props) {
+export function PasswordField(props) {
   const [lihat, setLihat] = useState(false);
   return (
     <Field
@@ -64,7 +65,7 @@ function HiasanMasuk() {
 }
 
 export function LoginScreen({ navigation }) {
-  const { login } = useAuth();
+  const { login, pesanKeluar } = useAuth();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [errors, setErrors] = useState({});
@@ -87,7 +88,8 @@ export function LoginScreen({ navigation }) {
     try {
       await login(email.trim().toLowerCase(), password);
     } catch (e) {
-      setServerError(e.message);
+      if (e.fields) setErrors({ email: e.fields.identity || e.fields.email, password: e.fields.password });
+      else setServerError(pesanUntukPengguna(e));
     } finally {
       setLoading(false);
     }
@@ -102,6 +104,7 @@ export function LoginScreen({ navigation }) {
           Catat tumbuh kembang si kecil,{'\n'}biar tumbuhnya makin ceria!
         </Text>
       </View>
+      {pesanKeluar ? <InfoBox tone="orange" icon="alert" text={pesanKeluar} style={{ marginTop: 20, marginBottom: -8 }} /> : null}
       <Card style={{ borderRadius: 28, padding: 22, marginTop: 28, marginBottom: 24 }}>
         <Text style={{ fontFamily: F.judulSemi, fontSize: 20, color: C.text, marginBottom: 18 }}>Selamat datang kembali 👋</Text>
         <Field soft label="Email" icon="mail" value={email} onChangeText={setEmail} error={errors.email}
@@ -112,6 +115,7 @@ export function LoginScreen({ navigation }) {
       </Card>
       <Button title="Masuk  →" onPress={submit} loading={loading} />
       <TautanBawah teks="Belum punya akun?" aksi="Daftar dulu" onPress={() => navigation.navigate('Register')} />
+      <TautanBawah teks="Mau cek jajanan dulu?" aksi="Cek jajanan tanpa masuk" onPress={() => navigation.navigate('CekJajan')} />
     </Shell>
   );
 }
@@ -143,7 +147,10 @@ export function RegisterScreen({ navigation }) {
     try {
       await register({ name: form.name.trim(), email: form.email.trim().toLowerCase(), password: form.password });
     } catch (e) {
-      setServerError(e.message);
+      if (e.fields) {
+        const f = e.fields;
+        setErrors({ name: f.name, email: f.email, password: f.password, confirm: f.passwordConfirm });
+      } else setServerError(pesanUntukPengguna(e));
     } finally {
       setLoading(false);
     }

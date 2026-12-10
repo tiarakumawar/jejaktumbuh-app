@@ -1,70 +1,81 @@
 // ApiService: semua pemanggilan API dari aplikasi JejakTumbuh.
 // 1. Microservice JejakTumbuh sendiri (growth-service + recommendation-service lewat gateway)
 // 2. API kelompok lain (lihat src/config/mitra.js)
+// Semua pesan error dibuat di src/utils/pesanError.js (tanpa kode HTTP atau isi HTML).
 
-import { MITRA } from '../config/mitra';
+import { MITRA } from '../config/mitra.js';
+import { catat, errorJaringan, errorJejakTumbuh, errorMitra, ErrorRamah, PESAN } from '../utils/pesanError.js';
+import { keServer, tanggalKeServer } from '../utils/waktu.js';
 
 export const API_URL = process.env.EXPO_PUBLIC_API_URL || 'https://jejaktumbuh.stei.fun/api';
+const TIMEOUT = 15000;
 
-async function request(baseUrl, path, { method = 'GET', body, token, timeout = 15000 } = {}) {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), timeout);
+// Dipanggil AuthContext: respons 401 dari API JejakTumbuh untuk request bertoken berarti sesi habis.
+// API mitra tidak pernah memanggil ini.
+let saatSesiHabis = null;
+export function aturSaatSesiHabis(fn) {
+  saatSesiHabis = fn;
+}
+
+// Isi respons sebagai JSON; null kalau kosong atau bukan JSON (misalnya halaman HTML Cloudflare)
+function bacaJson(text) {
+  if (!text) return null;
   try {
-    const res = await fetch(baseUrl + path, {
-      method,
-      headers: {
-        Accept: 'application/json',
-        ...(body ? { 'Content-Type': 'application/json' } : {}),
-        ...(token ? { Authorization: `Bearer ${token}` } : {}),
-      },
-      body: body ? JSON.stringify(body) : undefined,
-      signal: controller.signal,
-    });
+    return JSON.parse(text);
+  } catch (_) {
+    return null;
+  }
+}
+
+// fetch dengan batas waktu 15 detik. Error jaringan diubah menjadi pesan ramah sesuai sumbernya.
+async function ambil(url, init, sumber) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), TIMEOUT);
+  try {
+    const res = await fetch(url, { ...init, signal: controller.signal });
     const text = await res.text();
-    let data = null;
-    try {
-      data = text ? JSON.parse(text) : null;
-    } catch (_) {
-      data = { message: text };
-    }
-    if (!res.ok) {
-      throw new Error(pesanError(data, res.status));
-    }
-    return data;
+    return { res, text };
   } catch (e) {
-    if (e.name === 'AbortError') throw new Error('Server tidak merespons. Periksa koneksi internet.');
-    if (e.message === 'Network request failed') throw new Error('Tidak bisa terhubung ke server.');
-    throw e;
+    const err = errorJaringan(e, sumber);
+    catat(`${sumber} gagal tersambung`, err);
+    throw err;
   } finally {
     clearTimeout(timer);
   }
 }
 
-// Pesan dari error validasi per field PocketBase (data.data), atau null kalau tidak ada
-function pesanField(data) {
-  const rincian = data?.data;
-  if (!rincian || typeof rincian !== 'object') return null;
-  const first = Object.entries(rincian)[0];
-  if (!first) return null;
-  const [field, info] = first;
-  if (field === 'email' && info?.code === 'validation_not_unique') return 'Email sudah terdaftar.';
-  if (info?.message) return `${field}: ${info.message}`;
-  return null;
-}
-
-// Ubah pesan error PocketBase menjadi kalimat yang mudah dibaca
-function pesanError(data, status) {
-  const field = pesanField(data);
-  if (field) return field;
-  if (status === 400 && data?.message === 'Failed to authenticate.') return 'Email atau password salah.';
-  if (status === 401) return 'Sesi login habis. Silakan login ulang.';
-  if (status === 403) return 'Kamu tidak punya akses ke data ini.';
-  // Pesan dari server (misalnya validasi usia, berat, dan tinggi) ditampilkan apa adanya
-  return data?.message || `Terjadi kesalahan (kode ${status}).`;
+async function request(baseUrl, path, { method = 'GET', body, token } = {}) {
+  const { res, text } = await ambil(baseUrl + path, {
+    method,
+    headers: {
+      Accept: 'application/json',
+      ...(body ? { 'Content-Type': 'application/json' } : {}),
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    },
+    body: body ? JSON.stringify(body) : undefined,
+  }, 'jejaktumbuh');
+  const data = bacaJson(text);
+  if (res.ok) {
+    if (res.status === 204 || !text) return null;
+    // 200 tetapi bukan JSON: halaman dari proxy, bukan dari server JejakTumbuh
+    if (data === null) {
+      const err = new ErrorRamah(PESAN.serverMati, { status: res.status, kode: 'bukan JSON' });
+      catat(`${method} ${path}`, err);
+      throw err;
+    }
+    return data;
+  }
+  const err = errorJejakTumbuh(res.status, data);
+  catat(`${method} ${path}`, err);
+  if (res.status === 401 && token && saatSesiHabis) saatSesiHabis(token);
+  throw err;
 }
 
 const own = (path, opts) => request(API_URL, path, opts);
 const q = (s) => encodeURIComponent(s);
+// Nilai di dalam filter PocketBase: buang tanda kutip supaya filter tidak rusak
+const aman = (v) => String(v ?? '').replace(/['"\\]/g, '');
+const daftar = async (path, opts) => (await own(path, opts))?.items || [];
 
 // ---------- Akun (growth-service) ----------
 export function register({ name, email, password }) {
@@ -81,17 +92,47 @@ export function login(email, password) {
   }); // -> { token, record }
 }
 
-// ---------- Profil anak (growth-service, wajib login) ----------
-export async function getChildren(token) {
-  const data = await own('/children?sort=-created&perPage=50', { token });
-  return data.items;
+// Token baru dan data akun terbaru (termasuk role)
+export function refreshAuth(token) {
+  return own('/auth/auth-refresh', { method: 'POST', token });
 }
 
-export function createChild(token, { name, birthDate, sex }) {
+// Hanya nama, telepon, dan alamat. role dan facility_id tidak bisa diubah dari aplikasi.
+export function updateProfile(token, id, { name, phone, address }) {
+  return own(`/auth/records/${id}`, { method: 'PATCH', token, body: { name, phone, address } });
+}
+
+// Setelah berhasil, token lama tidak berlaku (AuthContext langsung login ulang)
+export function changePassword(token, id, { oldPassword, password }) {
+  return own(`/auth/records/${id}`, {
+    method: 'PATCH', token, body: { oldPassword, password, passwordConfirm: password },
+  });
+}
+
+// ---------- Profil anak (growth-service, wajib login) ----------
+// Orang tua: anaknya. Petugas: anak berjadwal di fasilitasnya (data dasar). Dokter: anak terkait pesanan/konsultasi.
+export function getChildren(token) {
+  return daftar('/children?sort=-created&perPage=100', { token });
+}
+
+export function getChild(token, id) {
+  return own(`/children/${id}`, { token });
+}
+
+export function createChild(token, { name, birthDate, sex, facilityId }) {
   return own('/children', {
     method: 'POST',
     token,
-    body: { name, birth_date: `${birthDate} 00:00:00.000Z`, sex },
+    body: { name, birth_date: tanggalKeServer(birthDate), sex, ...(facilityId ? { facility_id: facilityId } : {}) },
+  });
+}
+
+// facility_id "" mengosongkan puskesmas (sudah diuji di staging; field ini belum tertulis di kontrak PATCH)
+export function updateChild(token, id, { name, birthDate, sex, facilityId }) {
+  return own(`/children/${id}`, {
+    method: 'PATCH',
+    token,
+    body: { name, birth_date: tanggalKeServer(birthDate), sex, facility_id: facilityId || '' },
   });
 }
 
@@ -101,29 +142,31 @@ export function deleteChild(token, id) {
 
 // ---------- Pengukuran + status gizi (growth-service, wajib login) ----------
 export async function getMeasurements(token, childId) {
-  const filter = q(`child='${childId}'`);
-  const data = await own(`/measurements?filter=${filter}&sort=-measured_at,-created&perPage=100`, { token });
+  const filter = q(`child='${aman(childId)}'`);
+  const items = await daftar(`/measurements?filter=${filter}&sort=-measured_at,-created&perPage=100`, { token });
   // Pastikan urutan terbaru di atas: tanggal ukur dulu, lalu waktu input kalau tanggalnya sama
-  return [...data.items].sort((a, b) =>
+  return [...items].sort((a, b) =>
     String(b.measured_at).localeCompare(String(a.measured_at)) || String(b.created).localeCompare(String(a.created)));
+}
+
+// Pengukuran terbaru satu anak, atau null
+export async function getLatestMeasurement(token, childId) {
+  const filter = q(`child='${aman(childId)}'`);
+  const items = await daftar(`/measurements?filter=${filter}&sort=-measured_at,-created&perPage=1`, { token });
+  return items[0] || null;
 }
 
 // Jumlah seluruh pengukuran milik akun ini (PocketBase mengirim totalItems)
 export async function countMeasurements(token) {
   const data = await own('/measurements?perPage=1&fields=id', { token });
-  return data.totalItems;
+  return data?.totalItems ?? 0;
 }
 
 export function createMeasurement(token, { childId, measuredAt, weightKg, heightCm }) {
   return own('/measurements', {
     method: 'POST',
     token,
-    body: {
-      child: childId,
-      measured_at: `${measuredAt} 00:00:00.000Z`,
-      weight_kg: weightKg,
-      height_cm: heightCm,
-    },
+    body: { child: childId, measured_at: tanggalKeServer(measuredAt), weight_kg: weightKg, height_cm: heightCm },
   });
 }
 
@@ -132,11 +175,7 @@ export function updateMeasurement(token, id, { measuredAt, weightKg, heightCm })
   return own(`/measurements/${id}`, {
     method: 'PATCH',
     token,
-    body: {
-      measured_at: `${measuredAt} 00:00:00.000Z`,
-      weight_kg: weightKg,
-      height_cm: heightCm,
-    },
+    body: { measured_at: tanggalKeServer(measuredAt), weight_kg: weightKg, height_cm: heightCm },
   });
 }
 
@@ -145,43 +184,174 @@ export function deleteMeasurement(token, id) {
 }
 
 // ---------- Artikel & fasilitas (recommendation-service, publik) ----------
-export async function getArticles(category) {
-  const kondisi = q(`category='${category}'`);
-  const filter = category ? `&filter=${kondisi}` : '';
-  const data = await own(`/articles?sort=-created&perPage=50${filter}`);
-  return data.items;
+export function getArticles(category) {
+  const filter = category ? `&filter=${q(`category='${aman(category)}'`)}` : '';
+  return daftar(`/articles?sort=-created&perPage=50${filter}`);
 }
 
 export function getArticle(id) {
   return own(`/articles/${id}`);
 }
 
-export async function getFacilities(type) {
-  const kondisi = q(`type='${type}'`);
-  const filter = type ? `&filter=${kondisi}` : '';
-  const data = await own(`/facilities?sort=name&perPage=50${filter}`);
-  return data.items;
+export function getFacilities(type) {
+  const filter = type ? `&filter=${q(`type='${aman(type)}'`)}` : '';
+  return daftar(`/facilities?sort=name&perPage=200${filter}`);
+}
+
+export function getFacility(id) {
+  return own(`/facilities/${id}`);
+}
+
+// ---------- Layanan fasilitas (dikelola petugas, dibaca tanpa login) ----------
+export function getFacilityServices(facilityId) {
+  return daftar(`/facility-services?filter=${q(`facility_id='${aman(facilityId)}'`)}&sort=name&perPage=200`);
+}
+
+// facility_id diisi server dari akun petugas
+export function createFacilityService(token, { name, schedule, fee }) {
+  return own('/facility-services', { method: 'POST', token, body: { name, schedule, fee } });
+}
+
+export function updateFacilityService(token, id, { name, schedule, fee }) {
+  return own(`/facility-services/${id}`, { method: 'PATCH', token, body: { name, schedule, fee } });
+}
+
+export function deleteFacilityService(token, id) {
+  return own(`/facility-services/${id}`, { method: 'DELETE', token });
+}
+
+// ---------- Jadwal pemeriksaan ----------
+// Orang tua: jadwal anaknya. Petugas: semua jadwal di fasilitasnya.
+export function getAppointments(token, { childId } = {}) {
+  const filter = childId ? `&filter=${q(`child='${aman(childId)}'`)}` : '';
+  return daftar(`/appointments?sort=-scheduled_at&perPage=200${filter}`, { token });
+}
+
+export function getAppointment(token, id) {
+  return own(`/appointments/${id}`, { token });
+}
+
+// waktu: Date (lokal), dikirim sebagai UTC
+export function createAppointment(token, { childId, facilityId, serviceId, waktu, notes }) {
+  return own('/appointments', {
+    method: 'POST',
+    token,
+    body: {
+      child: childId,
+      facility_id: facilityId,
+      ...(serviceId ? { service: serviceId } : {}),
+      scheduled_at: keServer(waktu),
+      ...(notes ? { notes } : {}),
+    },
+  });
+}
+
+// Petugas: dikonfirmasi / ditolak (alasan wajib) / selesai. Orang tua: dibatalkan.
+export function updateAppointmentStatus(token, id, { status, statusNote }) {
+  return own(`/appointments/${id}`, {
+    method: 'PATCH', token, body: { status, ...(statusNote ? { status_note: statusNote } : {}) },
+  });
+}
+
+// ---------- Home service ----------
+export function getHomeVisits(token) {
+  return daftar('/home-visits?sort=-created&perPage=200', { token });
+}
+
+export function getHomeVisit(token, id) {
+  return own(`/home-visits/${id}`, { token });
+}
+
+export function createHomeVisit(token, { childId, area, address, waktu, complaint }) {
+  return own('/home-visits', {
+    method: 'POST',
+    token,
+    body: { child: childId, area, ...(address ? { address } : {}), scheduled_at: keServer(waktu), complaint },
+  });
+}
+
+function patchHomeVisit(token, id, body) {
+  return own(`/home-visits/${id}`, { method: 'PATCH', token, body });
+}
+
+// Orang tua
+export const cancelHomeVisit = (token, id) => patchHomeVisit(token, id, { status: 'dibatalkan' });
+// Pembayaran SIMULASI: hanya metode dan status lunas, tanpa nomor kartu atau rekening
+export const payHomeVisit = (token, id, method) => patchHomeVisit(token, id, { payment_method: method, payment_status: 'lunas' });
+// Dokter
+export const acceptHomeVisit = (token, id, fee) => patchHomeVisit(token, id, { status: 'diterima', fee });
+export const rejectHomeVisit = (token, id, note) => patchHomeVisit(token, id, { status: 'ditolak', ...(note ? { status_note: note } : {}) });
+export const finishHomeVisit = (token, id, note) => patchHomeVisit(token, id, { status: 'selesai', ...(note ? { status_note: note } : {}) });
+
+// ---------- Konsultasi ----------
+export function getConsultations(token) {
+  return daftar('/consultations?sort=-updated&perPage=200', { token });
+}
+
+export function getConsultation(token, id) {
+  return own(`/consultations/${id}`, { token });
+}
+
+export function createConsultation(token, { childId, topic, question }) {
+  return own('/consultations', { method: 'POST', token, body: { child: childId, topic, question } });
+}
+
+export function closeConsultation(token, id) {
+  return own(`/consultations/${id}`, { method: 'PATCH', token, body: { status: 'ditutup' } });
+}
+
+export function getConsultationMessages(token, consultationId) {
+  return daftar(`/consultation-messages?filter=${q(`consultation='${aman(consultationId)}'`)}&sort=created&perPage=500`, { token });
+}
+
+// Balasan pertama dokter membuat konsultasi menjadi miliknya ("ambil")
+export function sendConsultationMessage(token, consultationId, body) {
+  return own('/consultation-messages', { method: 'POST', token, body: { consultation: consultationId, body } });
+}
+
+// ---------- Riwayat jajan (hasil CekJajan per anak) ----------
+// from, to: "YYYY-MM-DD" (kalender lokal), inklusif
+export function getSnackLogs(token, childId, { from, to } = {}) {
+  const syarat = [`child='${aman(childId)}'`];
+  if (from) syarat.push(`eaten_at >= '${aman(from)} 00:00:00'`);
+  if (to) syarat.push(`eaten_at <= '${aman(to)} 23:59:59'`);
+  return daftar(`/snack-logs?filter=${q(syarat.join(' && '))}&sort=-eaten_at,-created&perPage=500`, { token });
+}
+
+// Angka label gizi per takaran saji yang sama dengan yang dikirim ke CekJajan, plus respons CekJajan apa adanya
+export function createSnackLog(token, { childId, eatenAt, name, servingSize, servingUnit, portions, gula, natrium, lemak, hasil }) {
+  return own('/snack-logs', {
+    method: 'POST',
+    token,
+    body: {
+      child: childId,
+      eaten_at: `${eatenAt} 00:00:00`,
+      name,
+      serving_size: servingSize,
+      serving_unit: servingUnit,
+      portions,
+      gula_g: gula,
+      natrium_mg: natrium,
+      lemak_g: lemak,
+      cekjajan_result: hasil,
+    },
+  });
+}
+
+export function deleteSnackLog(token, id) {
+  return own(`/snack-logs/${id}`, { method: 'DELETE', token });
+}
+
+export function getSnackSummary(token, childId, { from, to } = {}) {
+  const params = [`child=${q(childId)}`];
+  if (from) params.push(`from=${q(from)}`);
+  if (to) params.push(`to=${q(to)}`);
+  return own(`/snack-summary?${params.join('&')}`, { token });
 }
 
 // ---------- API kelompok lain ----------
+// Respons 401 dari API mitra TIDAK membuat logout (saatSesiHabis tidak dipanggil).
 export { MITRA };
-
-// Baca isi respons sebagai JSON; null kalau kosong atau bukan JSON
-async function bacaJson(res) {
-  const text = await res.text();
-  try {
-    return text ? JSON.parse(text) : null;
-  } catch (_) {
-    return null; // bukan JSON (misalnya halaman error Cloudflare), diperlakukan seperti tanpa isi
-  }
-}
-
-// Ubah error timeout dan jaringan mati menjadi pesan yang jelas; error lain diteruskan apa adanya
-function errorKoneksi(e, nama) {
-  if (e.name === 'AbortError') return new Error(`${nama} tidak merespons dalam 15 detik. Periksa koneksi internet lalu coba lagi.`);
-  if (e.message === 'Network request failed') return new Error(`Tidak bisa terhubung ke ${nama}. Periksa koneksi internet.`);
-  return e;
-}
 
 // ---------- LiterasiGizi (Kelompok Aiko) ----------
 // Semua endpoint /open memakai header X-API-Key dan dibatasi 60 request per menit per key.
@@ -194,37 +364,21 @@ export function aikoSiap() {
   return Boolean(m?.baseUrl && m?.apiKey);
 }
 
-function pesanErrorAiko(status, data) {
-  const pesanServer = data?.error?.message;
-  if (status === 401 || status === 403) return 'Akses ke LiterasiGizi ditolak. API key tidak valid atau belum diizinkan.';
-  if (status === 429) return 'Terlalu banyak permintaan ke LiterasiGizi. Tunggu satu menit lalu coba lagi.';
-  if (status === 400 || status === 404) return pesanServer || 'Permintaan ke LiterasiGizi tidak valid.';
-  if (status >= 500) return 'Layanan LiterasiGizi sedang tidak aktif. Coba lagi nanti.';
-  return pesanServer || `LiterasiGizi membalas dengan kesalahan (kode ${status}).`;
-}
-
 async function requestAiko(path, body) {
   const m = aiko();
-  if (!aikoSiap()) throw new Error('URL atau API key LiterasiGizi belum diisi di file .env.');
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 15000);
+  if (!aikoSiap()) throw new ErrorRamah('Kuis Gizi belum disiapkan di aplikasi ini.', { kode: 'aiko belum diatur' });
   const headers = { Accept: 'application/json', 'X-API-Key': m.apiKey };
   if (body) headers['Content-Type'] = 'application/json';
-  try {
-    const res = await fetch(m.baseUrl + path, {
-      method: body ? 'POST' : 'GET',
-      headers,
-      body: body ? JSON.stringify(body) : undefined,
-      signal: controller.signal,
-    });
-    const data = await bacaJson(res);
-    if (res.ok && data !== null) return data;
-    throw new Error(pesanErrorAiko(res.status, data));
-  } catch (e) {
-    throw errorKoneksi(e, 'LiterasiGizi');
-  } finally {
-    clearTimeout(timer);
-  }
+  const { res, text } = await ambil(m.baseUrl + path, {
+    method: body ? 'POST' : 'GET',
+    headers,
+    body: body ? JSON.stringify(body) : undefined,
+  }, 'aiko');
+  const data = bacaJson(text);
+  if (res.ok && data !== null) return data;
+  const err = errorMitra('aiko', res.ok ? 502 : res.status, data);
+  catat(`aiko ${path}`, err);
+  throw err;
 }
 
 // Daftar topik kuis, berupa array teks
@@ -250,56 +404,15 @@ export function cekJawabanAiko({ questionId, chosenIndex }) {
 // ---------- CekJajan (Kelompok MandaBita) ----------
 // Endpoint publik tanpa login, dibatasi 60 request per menit per IP.
 // Karena itu fungsi ini hanya dipanggil saat tombol "Nilai Jajanan" ditekan.
-
-// Ubah isi "detail" dari error 422 menjadi kalimat yang mudah dibaca
-function pesanDetail(detail) {
-  if (typeof detail === 'string') return detail;
-  if (Array.isArray(detail) && detail.length) {
-    return detail
-      .map((d) => {
-        const field = Array.isArray(d.loc) ? d.loc[d.loc.length - 1] : '';
-        return field ? `${field}: ${d.msg}` : d.msg;
-      })
-      .filter(Boolean)
-      .join('\n');
-  }
-  return '';
-}
-
-// Pesan untuk respons CekJajan yang tidak berhasil
-function pesanErrorCekJajan(status, data) {
-  // Validasi CekJajan: 400 dengan { error: { message } } (sudah berbahasa Indonesia),
-  // atau 422 dengan field "detail"
-  if (status === 400 || status === 422) {
-    const isi = data?.error?.message || pesanDetail(data?.detail);
-    const tambahan = isi ? `\n${isi}` : '';
-    return `Data label gizi tidak valid.${tambahan}`;
-  }
-  if (status === 429) return 'Terlalu banyak permintaan ke CekJajan. Tunggu satu menit lalu coba lagi.';
-  if (status === 530 || status === 502 || status === 503) {
-    return 'Layanan CekJajan sedang tidak aktif. Coba lagi nanti.';
-  }
-  return `CekJajan membalas dengan kesalahan (kode ${status}).`;
-}
-
 export async function cekJajanCepat({ takaranSaji, satuan, gula, natrium, lemak }) {
   const m = MITRA.find((x) => x.key === 'mitra1');
   const params =
     `takaran_saji=${q(takaranSaji)}&satuan_takaran=${q(satuan)}` +
     `&gula_g=${q(gula)}&natrium_mg=${q(natrium)}&lemak_g=${q(lemak)}`;
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 15000);
-  try {
-    const res = await fetch(`${m.baseUrl}${m.path}?${params}`, {
-      headers: { Accept: 'application/json' },
-      signal: controller.signal,
-    });
-    const data = await bacaJson(res);
-    if (res.ok && data) return data;
-    throw new Error(pesanErrorCekJajan(res.status, data));
-  } catch (e) {
-    throw errorKoneksi(e, 'CekJajan');
-  } finally {
-    clearTimeout(timer);
-  }
+  const { res, text } = await ambil(`${m.baseUrl}${m.path}?${params}`, { headers: { Accept: 'application/json' } }, 'cekjajan');
+  const data = bacaJson(text);
+  if (res.ok && data) return data;
+  const err = errorMitra('cekjajan', res.ok ? 502 : res.status, data);
+  catat('cekjajan', err);
+  throw err;
 }

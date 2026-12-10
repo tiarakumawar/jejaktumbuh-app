@@ -7,9 +7,11 @@ Bagian dari Tugas Besar TST x PAWM 2026, tema Health & Wellbeing.
 
 ## Akun demo
 
-| Email | Password |
-|---|---|
-| demo@jejaktumbuh.id | demo12345 |
+| Email | Password | Peran |
+|---|---|---|
+| demo@jejaktumbuh.id | demo12345 | orang tua (2 anak contoh) |
+| petugas.dago@jejaktumbuh.id | petugas12345 | petugas UPTD Puskesmas Dago |
+| dokter@jejaktumbuh.id | dokter12345 | dokter |
 
 ## Cara menjalankan
 
@@ -34,28 +36,32 @@ Setelah mengubah `.env`, jalankan ulang dengan `npx expo start --clear`.
 
 ## Layar dan navigasi
 
-Navigasi memakai **Stack** (login, detail, form) dan **Bottom Tab** (4 tab utama).
+Navigasi memakai **Stack** (login, detail, form) dan **Bottom Tab** yang berbeda per peran akun (lihat `App.js`).
 
-| Layar | Jenis | Isi |
+| Peran | Tab | Isi utama |
 |---|---|---|
-| Login, Daftar | Stack | form dengan validasi email dan password |
-| Beranda | Tab | info dari API kelompok mitra, daftar artikel dengan filter kategori |
-| Anakku | Tab | daftar profil anak milik akun yang login |
-| Cari Layanan | Tab | daftar fasilitas kesehatan dengan filter jenis |
-| Akun | Tab | profil orang tua, daftar API yang terhubung, keluar |
-| Detail Artikel, Detail Layanan, Data Mitra | Stack | detail dari daftar |
-| Detail Anak | Stack | status gizi terakhir, grafik berat, riwayat pengukuran, saran tempat periksa |
-| Tambah Profil Anak, Tambah Pengukuran | Stack | form dengan validasi |
+| Orang tua | Beranda, Anakku, Fasilitas, Agenda, Akun | kartu anak yang bisa digeser, pengukuran dan status gizi, puskesmas per anak, layanan fasilitas, jadwal pemeriksaan, home service dengan pembayaran simulasi, konsultasi, Cek Jajanan dan riwayat jajan, Kuis Gizi |
+| Petugas | Jadwal, Layanan, Anak, Akun | konfirmasi/tolak/selesaikan jadwal di fasilitasnya, kelola layanan fasilitas, data dasar anak (hanya-baca) |
+| Dokter | Home Service, Konsultasi, Pasien, Akun | terima/tolak/selesaikan pesanan, ambil dan balas konsultasi, data anak terkait (hanya-baca) |
 
-**Validasi form:** email harus valid, password minimal 8 karakter, tanggal berformat TTTT-BB-HH
-dan tidak di masa depan, berat 1 sampai 50 kg, tinggi 40 sampai 150 cm.
+Tanpa login, layar Cek Jajanan tetap bisa dibuka dari layar Masuk (tanpa tombol simpan).
 
-## ApiService.js
+## Struktur penting
 
-`src/services/ApiService.js` memanggil:
+| File | Isi |
+|---|---|
+| `src/services/ApiService.js` | semua pemanggilan API JejakTumbuh dan API mitra |
+| `src/utils/pesanError.js` | semua pesan error untuk pengguna (tanpa kode HTTP atau isi HTML) |
+| `src/utils/tokenStore.js` | token di SecureStore, data akun di AsyncStorage, peralihan dari versi lama |
+| `src/context/AuthContext.js`, `AnakContext.js` | sesi login dan anak yang sedang dipilih |
+| `src/utils/waktu.js` | tanggal dan jam: tampil waktu lokal, disimpan UTC |
+| `src/utils/kelas.js`, `jajan.js`, `status.js` | rekomendasi kelas kuis, perhitungan riwayat jajan, aturan status |
 
-1. **Microservice JejakTumbuh sendiri** (`https://jejaktumbuh.stei.fun/api`):
-   `/auth/...` (daftar, login), `/children`, `/measurements` (growth-service),
-   `/articles`, `/facilities` (recommendation-service).
-2. **API kelompok lain**, dikonfigurasi di `src/config/mitra.js`, ditampilkan di Beranda
-   (kartu "Info dari kelompok mitra").
+## Tes
+
+```bash
+npm test
+```
+
+Tes memakai `node --test` (folder `tests/`) dan juga dijalankan GitHub Actions (`.github/workflows/ci.yml`)
+di setiap push dan pull request, dengan versi Node dari `.nvmrc`.

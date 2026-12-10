@@ -1,15 +1,21 @@
-// Tab Profil: data orang tua, ringkasan, layanan yang terhubung, dan keluar
-import React, { useCallback, useState } from 'react';
-import { Pressable, ScrollView, Text, View } from 'react-native';
+// Tab Akun: data akun, ubah profil, ganti password, layanan yang terhubung, dan keluar.
+// Isi menyesuaikan peran: orang tua, petugas fasilitas, atau dokter.
+import React, { useCallback, useEffect, useState } from 'react';
+import { Alert, KeyboardAvoidingView, Platform, Pressable, ScrollView, Text, View } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
 import { useAuth } from '../context/AuthContext';
 import * as Api from '../services/ApiService';
+import { pesanUntukPengguna } from '../utils/pesanError';
 import { Icon } from '../components/icons';
-import { Avatar, Button, C, Card, F, IconBox, Maskot, Screen, s } from '../components/ui';
+import { AppBar, Avatar, Button, C, Card, Chip, F, Field, IconBox, InfoBox, Maskot, Screen, s } from '../components/ui';
+import { PasswordField } from './auth';
 import appConfig from '../../app.json';
 
 // Versi aplikasi diambil dari app.json, sama dengan versi APK
 export const VERSI_APP = appConfig.expo.version;
+
+export const NAMA_PERAN = { orang_tua: 'Orang tua', petugas: 'Petugas fasilitas', dokter: 'Dokter' };
+const TELEPON_RE = /^[0-9 +()-]*$/;
 
 function Menu({ icon, label, onPress, buka, tone = 'primary', warna = C.text, panah = true }) {
   return (
@@ -25,24 +31,39 @@ function Menu({ icon, label, onPress, buka, tone = 'primary', warna = C.text, pa
   );
 }
 
+// Nama fasilitas petugas (hanya ditampilkan, tidak bisa diubah dari aplikasi)
+function useNamaFasilitas(facilityId) {
+  const [nama, setNama] = useState('');
+  useEffect(() => {
+    if (!facilityId) return undefined;
+    let aktif = true;
+    Api.getFacility(facilityId).then((f) => aktif && setNama(f?.name || '')).catch(() => {});
+    return () => { aktif = false; };
+  }, [facilityId]);
+  return nama;
+}
+
 export function AkunScreen({ navigation }) {
-  const { auth, logout } = useAuth();
+  const { auth, logout, role } = useAuth();
   const u = auth.user;
+  const orangTua = role === 'orang_tua';
   const [jumlah, setJumlah] = useState({ anak: '-', ukur: '-' });
   const [tentang, setTentang] = useState(false);
+  const namaFasilitas = useNamaFasilitas(role === 'petugas' ? u.facility_id : '');
 
   useFocusEffect(useCallback(() => {
+    if (!orangTua) return undefined;
     let aktif = true;
     Promise.all([Api.getChildren(auth.token), Api.countMeasurements(auth.token)])
       .then(([anak, ukur]) => aktif && setJumlah({ anak: anak.length, ukur }))
       .catch(() => {});
     return () => { aktif = false; };
-  }, [auth.token]));
+  }, [auth.token, orangTua]));
 
   return (
     <Screen>
       <ScrollView contentContainerStyle={s.tabContent}>
-        <Text style={[s.h1, { marginBottom: 16 }]}>Profil</Text>
+        <Text style={[s.h1, { marginBottom: 16 }]}>Akun</Text>
         <Card style={{ alignItems: 'center', padding: 18, paddingTop: 30, borderRadius: 28, overflow: 'hidden' }}>
           <View style={{
             position: 'absolute', top: -170, width: 560, height: 240, borderRadius: 280, backgroundColor: C.orangeLight,
@@ -52,21 +73,30 @@ export function AkunScreen({ navigation }) {
           </View>
           <Text style={[s.h2, { marginTop: 10 }]}>{u.name || '-'}</Text>
           <Text style={[s.muted, { fontSize: 13, marginTop: 4 }]}>{u.email}</Text>
-          <View style={{ flexDirection: 'row', gap: 10, marginTop: 14, alignSelf: 'stretch' }}>
-            <View style={[s.row, { flex: 1, gap: 12, height: 44, borderRadius: 16, paddingHorizontal: 14, backgroundColor: C.blueLight }]}>
-              <Text style={{ fontFamily: F.judul, fontSize: 18, color: '#2563B8' }}>{jumlah.anak}</Text>
-              <Text style={{ fontFamily: F.regular, fontSize: 11, color: '#2563B8' }}>Anak terdaftar</Text>
+          <Chip label={NAMA_PERAN[role] || role} tone={orangTua ? 'green' : 'blue'} style={{ alignSelf: 'center', marginTop: 10 }} />
+          {role === 'petugas' ? (
+            <Text style={[s.muted, { fontSize: 13, marginTop: 8, textAlign: 'center' }]}>{namaFasilitas || 'Memuat nama fasilitas...'}</Text>
+          ) : null}
+          {u.phone ? <Text style={[s.small, { marginTop: 8 }]}>Telepon: {u.phone}</Text> : null}
+          {orangTua ? (
+            <View style={{ flexDirection: 'row', gap: 10, marginTop: 14, alignSelf: 'stretch' }}>
+              <View style={[s.row, { flex: 1, gap: 12, height: 44, borderRadius: 16, paddingHorizontal: 14, backgroundColor: C.blueLight }]}>
+                <Text style={{ fontFamily: F.judul, fontSize: 18, color: '#2563B8' }}>{jumlah.anak}</Text>
+                <Text style={{ fontFamily: F.regular, fontSize: 11, color: '#2563B8' }}>Anak terdaftar</Text>
+              </View>
+              <View style={[s.row, { flex: 1, gap: 12, height: 44, borderRadius: 16, paddingHorizontal: 14, backgroundColor: C.greenLight }]}>
+                <Text style={{ fontFamily: F.judul, fontSize: 18, color: C.greenText }}>{jumlah.ukur}</Text>
+                <Text style={{ fontFamily: F.regular, fontSize: 11, color: C.greenText }}>Pengukuran</Text>
+              </View>
             </View>
-            <View style={[s.row, { flex: 1, gap: 12, height: 44, borderRadius: 16, paddingHorizontal: 14, backgroundColor: C.greenLight }]}>
-              <Text style={{ fontFamily: F.judul, fontSize: 18, color: C.greenText }}>{jumlah.ukur}</Text>
-              <Text style={{ fontFamily: F.regular, fontSize: 11, color: C.greenText }}>Pengukuran</Text>
-            </View>
-          </View>
+          ) : null}
         </Card>
 
         <Card style={{ padding: 10, borderRadius: 28 }}>
-          <Menu icon="baby" tone="green" label="Data anak" onPress={() => navigation.navigate('Anakku')} />
-          <Menu icon="check" tone="yellow" label="Kuis Gizi" onPress={() => navigation.navigate('KuisGizi')} />
+          <Menu icon="edit" tone="blue" label="Ubah profil" onPress={() => navigation.navigate('EditProfil')} />
+          <Menu icon="lock" tone="orange" label="Ganti password" onPress={() => navigation.navigate('GantiPassword')} />
+          {orangTua ? <Menu icon="baby" tone="green" label="Data anak" onPress={() => navigation.navigate('Anakku')} /> : null}
+          {orangTua ? <Menu icon="check" tone="yellow" label="Kuis Gizi" onPress={() => navigation.navigate('KuisGizi')} /> : null}
           <Menu icon="info" tone="red" label="Tentang JejakTumbuh" buka={tentang} onPress={() => setTentang((v) => !v)} />
           {tentang ? (
             <View style={{ paddingHorizontal: 8, paddingBottom: 8, paddingTop: 4 }}>
@@ -81,7 +111,7 @@ export function AkunScreen({ navigation }) {
               {Api.MITRA.filter((m) => m.baseUrl).map((m) => (
                 <View key={m.key} style={{ marginTop: 6 }}>
                   <Text style={s.small}>{m.nama}</Text>
-                  <Text style={[s.body, { fontSize: 12, lineHeight: 18 }]}>{m.baseUrl ? m.baseUrl + m.path : 'belum diatur'}</Text>
+                  <Text style={[s.body, { fontSize: 12, lineHeight: 18 }]}>{m.baseUrl + m.path}</Text>
                 </View>
               ))}
             </View>
@@ -95,5 +125,121 @@ export function AkunScreen({ navigation }) {
         <Text style={[s.small, { textAlign: 'center', marginTop: 14 }]}>JejakTumbuh versi {VERSI_APP}</Text>
       </ScrollView>
     </Screen>
+  );
+}
+
+function FormShell({ title, navigation, children }) {
+  return (
+    <Screen>
+      <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+        <ScrollView contentContainerStyle={[s.content, { paddingBottom: 40 }]} keyboardShouldPersistTaps="handled">
+          <AppBar title={title} onBack={() => navigation.goBack()} />
+          {children}
+        </ScrollView>
+      </KeyboardAvoidingView>
+    </Screen>
+  );
+}
+
+// ---------- Ubah profil: nama, telepon, alamat ----------
+export function EditProfilScreen({ navigation }) {
+  const { auth, perbaruiUser, role } = useAuth();
+  const u = auth.user;
+  const [form, setForm] = useState({ name: u.name || '', phone: u.phone || '', address: u.address || '' });
+  const [errors, setErrors] = useState({});
+  const [serverError, setServerError] = useState('');
+  const [loading, setLoading] = useState(false);
+  const set = (k) => (v) => { setForm((f) => ({ ...f, [k]: v })); setErrors((e) => ({ ...e, [k]: undefined })); };
+
+  function validate() {
+    const e = {};
+    if (form.name.trim().length < 2) e.name = 'Nama minimal 2 huruf.';
+    if (!TELEPON_RE.test(form.phone.trim())) e.phone = 'Nomor telepon hanya boleh berisi angka, spasi, +, -, dan tanda kurung.';
+    setErrors(e);
+    return Object.keys(e).length === 0;
+  }
+
+  async function simpan() {
+    setServerError('');
+    if (!validate()) return;
+    setLoading(true);
+    try {
+      const res = await Api.updateProfile(auth.token, u.id, {
+        name: form.name.trim(), phone: form.phone.trim(), address: form.address.trim(),
+      });
+      await perbaruiUser(res || form);
+      Alert.alert('Tersimpan', 'Profil kamu sudah diperbarui.');
+      navigation.goBack();
+    } catch (e) {
+      if (e.fields) setErrors(e.fields);
+      else setServerError(pesanUntukPengguna(e));
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  return (
+    <FormShell title="Ubah Profil" navigation={navigation}>
+      <Field label="Nama" icon="user" value={form.name} onChangeText={set('name')} error={errors.name} placeholder="Nama lengkap" />
+      <Field label="Email" icon="mail" value={u.email} editable={false} hint="Email tidak bisa diganti dari aplikasi." />
+      <Field label="Nomor telepon (boleh kosong)" icon="phone" value={form.phone} onChangeText={set('phone')} error={errors.phone}
+        placeholder="0812-3456-789" keyboardType="phone-pad" />
+      <Field label="Alamat (boleh kosong)" icon="map-pin" value={form.address} onChangeText={set('address')} error={errors.address}
+        placeholder="Jl. Contoh No. 1, Bandung" multiline style={{ marginBottom: 8 }}
+        hint={role === 'orang_tua' ? 'Dipakai sebagai alamat bawaan saat memesan home service.' : undefined} />
+      <InfoBox style={{ marginTop: 8 }} text={role === 'petugas'
+        ? 'Peran akun dan fasilitas tempatmu bertugas hanya bisa diubah admin.'
+        : 'Peran akun hanya bisa diubah admin.'} />
+      {serverError ? <Text style={[s.error, { marginTop: 0, marginBottom: 12 }]}>{serverError}</Text> : null}
+      <Button title="Simpan" onPress={simpan} loading={loading} />
+    </FormShell>
+  );
+}
+
+// ---------- Ganti password ----------
+export function GantiPasswordScreen({ navigation }) {
+  const { gantiPassword } = useAuth();
+  const [form, setForm] = useState({ lama: '', baru: '', ulang: '' });
+  const [errors, setErrors] = useState({});
+  const [serverError, setServerError] = useState('');
+  const [loading, setLoading] = useState(false);
+  const set = (k) => (v) => { setForm((f) => ({ ...f, [k]: v })); setErrors((e) => ({ ...e, [k]: undefined })); };
+
+  function validate() {
+    const e = {};
+    if (!form.lama) e.lama = 'Isi password lama.';
+    if (form.baru.length < 8) e.baru = 'Password baru minimal 8 karakter.';
+    else if (form.baru === form.lama) e.baru = 'Password baru harus berbeda dari password lama.';
+    if (form.ulang !== form.baru) e.ulang = 'Konfirmasi password tidak sama.';
+    setErrors(e);
+    return Object.keys(e).length === 0;
+  }
+
+  async function simpan() {
+    setServerError('');
+    if (!validate()) return;
+    setLoading(true);
+    try {
+      // Setelah berhasil, AuthContext langsung masuk lagi dengan password baru
+      await gantiPassword({ oldPassword: form.lama, password: form.baru });
+      Alert.alert('Berhasil', 'Password kamu sudah diganti.');
+      navigation.goBack();
+    } catch (e) {
+      if (e.fields) setErrors({ lama: e.fields.oldPassword, baru: e.fields.password, ulang: e.fields.passwordConfirm });
+      else setServerError(pesanUntukPengguna(e));
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  return (
+    <FormShell title="Ganti Password" navigation={navigation}>
+      <PasswordField label="Password lama" value={form.lama} onChangeText={set('lama')} error={errors.lama} placeholder="Password saat ini" />
+      <PasswordField label="Password baru" value={form.baru} onChangeText={set('baru')} error={errors.baru} placeholder="Minimal 8 karakter" />
+      <PasswordField label="Ulangi password baru" value={form.ulang} onChangeText={set('ulang')} error={errors.ulang} placeholder="Ketik ulang password baru" />
+      <InfoBox text="Setelah password diganti, kamu tetap masuk dengan password baru." />
+      {serverError ? <Text style={[s.error, { marginTop: 0, marginBottom: 12 }]}>{serverError}</Text> : null}
+      <Button title="Ganti Password" onPress={simpan} loading={loading} />
+    </FormShell>
   );
 }
