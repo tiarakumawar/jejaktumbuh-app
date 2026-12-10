@@ -1,25 +1,26 @@
 // Layar Beranda, artikel, dan fasilitas kesehatan
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { FlatList, Linking, Pressable, RefreshControl, ScrollView, Text, View } from 'react-native';
+import { Animated, Easing, FlatList, Linking, Pressable, RefreshControl, ScrollView, Text, View } from 'react-native';
+import { useFocusEffect } from '@react-navigation/native';
 import * as Api from '../services/ApiService';
 import { pesanUntukPengguna } from '../utils/pesanError';
 import { useAuth } from '../context/AuthContext';
 import { useAnak } from '../context/AnakContext';
 import { Icon } from '../components/icons';
 import {
-  AppBar, Avatar, Bulatan, Button, C, Card, Chip, Dekor, Empty, ErrorBox, F, IconBox, InfoBox, Loading, Maskot,
+  AppBar, Bulatan, Button, C, Card, Chip, Dekor, Empty, ErrorBox, F, IconBox, InfoBox, Loading, Maskot,
   MenuGrid, NADA, Screen, SearchBar, SectionHeader, s, useIsiTab,
 } from '../components/ui';
-import { BULAN, KartuAnak, TINGGI_KARTU_ANAK, ringkasanStatus, tgl, tglIndo } from './anak';
+import { KartuAnak, TINGGI_KARTU_ANAK, tglSingkat } from './anak';
 import { buatIndeks, cari as cariFuzzy } from '../utils/fuzzySearch';
 import { JENIS, gayaJenis, teksBiaya } from '../utils/fasilitas';
 import { MENU_BERANDA, MENU_TAMU, tujuanMenu } from '../utils/menu';
-import { ringkasJadwalBerikutnya } from '../utils/jadwal';
+import { KUNING_DEKAT, ORANYE_PENUH, ringkasJadwalBerikutnya, tampilanJadwal } from '../utils/jadwal';
 import { teksWaktuServer } from '../utils/waktu';
 import { sapaanWaktu, teksSapaan } from '../utils/sapaan';
 import { tipsHariIni } from '../utils/tips';
 import { Ilustrasi } from '../components/ilustrasi';
-import { MaskotHidup } from '../components/gerak';
+import { MaskotHidup, useKurangiGerak } from '../components/gerak';
 
 export { JENIS };
 
@@ -78,17 +79,60 @@ function KartuArtikel({ item, onPress }) {
   );
 }
 
-// Tanggal singkat untuk kartu anak, contoh "12 Nov"
-function tglSingkat(str) {
-  const [, m, d] = tgl(str).split('-');
-  return d ? `${Number(d)} ${BULAN[Number(m) - 1]}` : '-';
-}
-
 // Kartu Pemeriksaan di bawah menu: SATU-SATUNYA tempat hitung mundur di Beranda.
 // Data dari ringkasJadwalBerikutnya(respons /next-checkup). Tanpa jadwal, kartu tidak ditampilkan.
+// Ikon kalender yang bergoyang kecil sekali setiap Beranda dibuka (jadwal hari ini atau besok).
+// Kurangi gerakan aktif: diam.
+function KalenderGoyang({ warna, latar, goyang }) {
+  const kurangi = useKurangiGerak();
+  const putar = useRef(new Animated.Value(0)).current;
+  useFocusEffect(useCallback(() => {
+    if (!goyang || kurangi) return undefined;
+    putar.setValue(0);
+    const anim = Animated.sequence([1, -1, 0.6, -0.4, 0].map((toValue) => Animated.timing(putar, {
+      toValue, duration: 120, easing: Easing.inOut(Easing.quad), useNativeDriver: true,
+    })));
+    const t = setTimeout(() => anim.start(), 400);
+    return () => { clearTimeout(t); anim.stop(); };
+  }, [goyang, kurangi, putar]));
+  const rotate = putar.interpolate({ inputRange: [-1, 1], outputRange: ['-12deg', '12deg'] });
+  return (
+    <Animated.View style={{ width: 48, height: 48, borderRadius: 16, backgroundColor: latar, alignItems: 'center', justifyContent: 'center', transform: [{ rotate }] }}>
+      <Icon name="calendar" size={24} color={warna} />
+    </Animated.View>
+  );
+}
+
 function KartuJadwalBerikutnya({ child, ringkas, onPress }) {
   if (!child || !ringkas) return null;
   const j = ringkas.jadwal;
+  const tampil = tampilanJadwal(ringkas);
+  const faskes = j.facility_name || 'Fasilitas kesehatan';
+
+  // Hari ini atau besok: oranye penuh, teks putih, judul besar "Besok, 07.30"
+  // 2-7 hari: kuning, judul tebal "3 hari lagi"
+  if (tampil.tingkat !== 'biasa') {
+    const mendesak = tampil.tingkat === 'mendesak';
+    const teks = mendesak ? C.white : C.text;
+    return (
+      <Pressable onPress={onPress} accessibilityRole="button"
+        accessibilityLabel={`Pemeriksaan ${child.name}, ${tampil.judul}, ${faskes}`}
+        style={({ pressed }) => [s.row, {
+          gap: 12, backgroundColor: mendesak ? ORANYE_PENUH : KUNING_DEKAT, borderRadius: 24, padding: 16, marginBottom: 20,
+        }, pressed && { opacity: 0.85 }]}>
+        <KalenderGoyang goyang={mendesak} warna={mendesak ? ORANYE_PENUH : C.text} latar={mendesak ? C.white : 'rgba(255,255,255,0.6)'} />
+        <View style={{ flex: 1 }}>
+          <Text style={{ fontFamily: F.semibold, fontSize: 12, color: teks }} numberOfLines={1}>Pemeriksaan {child.name}</Text>
+          <Text style={{ fontFamily: F.judul, fontSize: mendesak ? 22 : 20, lineHeight: mendesak ? 28 : 26, color: teks }} numberOfLines={1}>
+            {tampil.judul}
+          </Text>
+          <Text style={{ fontFamily: F.medium, fontSize: 13, color: teks }} numberOfLines={1}>{faskes}</Text>
+        </View>
+        <Icon name="chevron-right" size={20} color={teks} />
+      </Pressable>
+    );
+  }
+
   const warna = ringkas.lewat ? NADA.red : NADA.primary;
   return (
     <Pressable onPress={onPress} accessibilityRole="button"
@@ -191,11 +235,12 @@ function KarouselAnak({ anak, terpilih, ukur, onPilih, onBuka }) {
           getItemLayout={(_, i) => ({ length: lebar, offset: lebar * i, index: i })}
           initialScrollIndex={indeks}
           onMomentumScrollEnd={selesaiGeser}
+          extraData={indeks}
           renderItem={({ item }) => {
             const m = ukur[item.id] || null;
             return (
               <View style={{ width: lebar }}>
-                <KartuAnak child={item} m={m} ring={ringkasanStatus(m)}
+                <KartuAnak child={item} m={m} aktif={item.id === anak[indeks]?.id}
                   statKetiga={[m ? tglSingkat(m.measured_at) : '-', 'Terakhir']} onPress={() => onBuka(item)}
                   style={{ marginBottom: 0 }} />
               </View>

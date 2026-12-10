@@ -1,7 +1,7 @@
 // Pose maskot Jeje sesuai status gizi terakhir anak (dipilih lewat utils/poseMaskot.js).
 // Disusun dari bagian maskot yang sama dengan assets/maskot (badan, kepala, wajah di viewBox 100x100),
 // jadi gayanya sama dan mata tetap di (41,40) dan (59,40) supaya animasi kedip di gerak.js tetap pas.
-// Semua pose berwajah ramah; tidak ada pose sedih atau yang menyindir bentuk badan.
+// Tidak ada pose menangis atau murung, dan tidak ada yang menyindir bentuk badan.
 import { MASKOT } from './aset';
 
 const KUNING = '#FFC75A';
@@ -41,37 +41,19 @@ const CERIA = svg(
   + bintang(10, 20, '#FFB938') + bintang(90, 18, '#FF9AA8'),
 );
 
-// Semangat: memegang apel dan mangkuk makanan, wajah hangat (gizi kurang atau pendek)
-const SEMANGAT = svg(
+// Khawatir: alis turun, mulut datar, tetes keringat kecil, kedua tangan di pipi.
+// Dipakai untuk gizi kurang, pendek, gizi buruk, dan gizi lebih. Tidak menangis, tidak murung berlebihan.
+const ALIS_KHAWATIR = '<path d="M35.5 33.5L44.5 31M64.5 33.5L55.5 31" stroke="#8A5A2B" stroke-width="2.2" stroke-linecap="round"/>';
+const MULUT_DATAR = '<path d="M45.5 58H54.5" stroke-width="2.2" stroke-linecap="round" stroke="#B5652A"/>';
+const KERINGAT = '<path d="M76 22C76 22 72.5 27 72.5 29.3C72.5 31.3 74.1 32.8 76 32.8C77.9 32.8 79.5 31.3 79.5 29.3C79.5 27 76 22 76 22Z" fill="#8FD3FF"/>'
+  + '<circle cx="74.9" cy="29.4" r="0.9" fill="white" opacity="0.8"/>';
+const KHAWATIR = svg(
   BADAN
-  // mangkuk di tangan kiri
-  + lengan('M41 74C33 75 27 74 22 70')
-  + '<circle cx="14" cy="62" r="3" fill="#4CC38A"/><circle cx="20" cy="60" r="3.2" fill="#FFB938"/><circle cx="26" cy="62" r="3" fill="#FF8A65"/>'
-  + '<path d="M7 64H33C33 71 27 76 20 76C13 76 7 71 7 64Z" fill="#7CC4FF"/>'
-  + '<path d="M10 67H30" stroke="white" stroke-width="1.6" stroke-linecap="round" opacity="0.7"/>'
-  + kuku(21, 74)
-  // apel di tangan kanan
-  + lengan('M59 74C68 74 74 70 77 64')
-  + '<circle cx="80" cy="57" r="8.5" fill="#FF6B6B"/><circle cx="77" cy="54" r="2" fill="white" opacity="0.6"/>'
-  + '<path d="M80 49V46" stroke="#8A5A2B" stroke-width="2" stroke-linecap="round"/>'
-  + '<path d="M81 47C84 44 87 45 88 46C86 49 83 49 81 47Z" fill="#4CC38A"/>'
-  + kuku(77, 65)
-  + KEPALA + MATA + SENYUM_HANGAT
-  // hati kecil menyemangati
-  + '<path d="M88 26C88 23.5 91 22.5 92.5 24.5C94 22.5 97 23.5 97 26C97 29 92.5 32 92.5 32C92.5 32 88 29 88 26Z" fill="#FF9AA8"/>',
-);
-
-// Aktif: berlari sambil main bola (gizi lebih atau obesitas), tanpa menyinggung bentuk badan
-const AKTIF = svg(
-  // garis gerak
-  '<path d="M4 64H16M2 74H14M6 84H18" stroke="#E6D6BE" stroke-width="2.5" stroke-linecap="round"/>'
-  + BADAN
-  + lengan('M41 70C34 74 29 78 25 84') + kuku(24, 86)
-  + lengan('M59 70C67 65 72 60 76 52') + kuku(77, 49)
-  // bola
-  + '<circle cx="79" cy="88" r="9.5" fill="white" stroke="#2B2A35" stroke-width="1.6"/>'
-  + '<path d="M79 83.5L83.3 86.6L81.6 91.6H76.4L74.7 86.6Z" fill="#2B2A35"/>'
-  + KEPALA + MATA + SENYUM_LEBAR,
+  + KEPALA
+  // tangan naik dari badan ke pipi (digambar di atas kepala supaya kaki depan menempel di pipi)
+  + lengan('M42 68C34 66 30 60 30 52') + kuku(30, 50)
+  + lengan('M58 68C66 66 70 60 70 52') + kuku(70, 50)
+  + MATA + ALIS_KHAWATIR + MULUT_DATAR + KERINGAT,
 );
 
 // Meteran: memegang pita ukur (belum ada pengukuran)
@@ -88,7 +70,7 @@ const METERAN = svg(
   + KEPALA + MATA + SENYUM_LEBAR,
 );
 
-export const POSE_STATUS = { ceria: CERIA, semangat: SEMANGAT, aktif: AKTIF, meteran: METERAN };
+export const POSE_STATUS = { ceria: CERIA, khawatir: KHAWATIR, meteran: METERAN };
 
 // Semua pose (lama + pose status) untuk Maskot dan MaskotHidup
 export const SEMUA_POSE = { ...MASKOT, ...POSE_STATUS };

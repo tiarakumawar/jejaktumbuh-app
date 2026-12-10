@@ -1,4 +1,4 @@
-// Tes warna tema anak, sapaan waktu, jadwal berikutnya (/next-checkup), chip, tips per umur, dan kartu profil.
+// Tes warna tema anak, sapaan waktu, jadwal berikutnya (/next-checkup), dan tips per umur.
 // Jalankan: npm test
 process.env.TZ = 'Asia/Jakarta';
 import { test } from 'node:test';
@@ -9,7 +9,6 @@ import {
 import { sapaanWaktu, teksSapaan } from '../src/utils/sapaan.js';
 import { ringkasJadwalBerikutnya } from '../src/utils/jadwal.js';
 import { TIPS, kelompokUsia, tipsHariIni, tipsKelompok, usiaBulan } from '../src/utils/tips.js';
-import { kontakSatuBaris, perkiraanLebarTeks } from '../src/utils/profil.js';
 
 // ---------- Warna tema ----------
 test('ada 6 warna pastel dan teks di atasnya cukup kontras (WCAG AA 4,5:1)', () => {
@@ -204,12 +203,4 @@ test('semua tips satu kelompok muncul bergiliran', () => {
     for (let i = 0; i < daftar.length; i += 1) muncul.add(tipsHariIni(new Date(2026, 11, 1 + i), lahir));
     assert.equal(muncul.size, daftar.length, k);
   }
-});
-
-// ---------- Kartu profil Akun ----------
-test('email dan telepon satu baris kalau muat, kalau tidak telepon turun', () => {
-  assert.equal(kontakSatuBaris('demo@jejaktumbuh.id', '', 100), true);
-  assert.equal(kontakSatuBaris('a@b.id', '0812', 280), true);
-  assert.equal(kontakSatuBaris('nama.orangtua.yang.sangat.panjang@contoh-domain.co.id', '081234567890', 288), false);
-  assert.ok(perkiraanLebarTeks('abcd') > 0);
 });

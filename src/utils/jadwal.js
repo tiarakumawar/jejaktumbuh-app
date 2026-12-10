@@ -78,3 +78,42 @@ export function ringkasJadwalBerikutnya(next, sekarang = new Date()) {
   const progres = lewat ? 1 : Math.min(1, Math.max(0, 1 - hari / JENDELA_HARI));
   return { jadwal, waktu, hari, lewat, teks, pendek, progres };
 }
+
+// Tampilan kartu Pemeriksaan di Beranda sesuai kedekatan jadwal:
+// - 'mendesak' (hari ini atau besok): oranye penuh, judul "Besok, 07.30" / "Hari ini, 07.30"
+// - 'dekat' (2-7 hari): kuning, judul "3 hari lagi"
+// - 'biasa' (lebih dari 7 hari atau sudah lewat): tampilan biasa
+export const ORANYE_PENUH = '#B8520C'; // teks putih, kontras 4,9
+export const KUNING_DEKAT = '#FFD866'; // teks gelap, kontras 10,3
+const jamTitik = (d) => `${String(d.getHours()).padStart(2, '0')}.${String(d.getMinutes()).padStart(2, '0')}`;
+
+export function tampilanJadwal(ringkas) {
+  if (!ringkas) return null;
+  if (ringkas.lewat || ringkas.hari > 7) return { tingkat: 'biasa', judul: ringkas.teks };
+  if (ringkas.hari <= 1) {
+    return { tingkat: 'mendesak', judul: `${ringkas.hari <= 0 ? 'Hari ini' : 'Besok'}, ${jamTitik(ringkas.waktu)}` };
+  }
+  return { tingkat: 'dekat', judul: `${ringkas.hari} hari lagi` };
+}
+
+// ---------- Ukur sendiri pada hari pemeriksaan (jadwal wajib) ----------
+// Tanggal kalender WIB (UTC+7) dari sebuah Date, tidak bergantung zona waktu HP.
+const WIB_MS = 7 * 3600000;
+export const ymdWib = (d) => new Date(d.getTime() + WIB_MS).toISOString().slice(0, 10);
+
+// Hasil: 'aktif' (hari pemeriksaan), 'nanti' (sebelum hari itu, tampil nonaktif),
+// 'lewat' (sesudah hari itu, disembunyikan), atau null kalau bukan jadwal wajib yang masih berjalan.
+export function statusUkurSendiri(jadwal, sekarang = new Date()) {
+  if (!jadwal || jadwal.jenis !== 'wajib' || !['menunggu', 'dikonfirmasi'].includes(jadwal.status)) return null;
+  const waktu = dariServer(jadwal.scheduled_at);
+  if (!waktu) return null;
+  const hariJadwal = ymdWib(waktu);
+  const hariIni = ymdWib(sekarang);
+  if (hariIni === hariJadwal) return 'aktif';
+  return hariIni < hariJadwal ? 'nanti' : 'lewat';
+}
+
+// Panduan ukur (GET /panduan-ukur?usia_bulan=): dianggap tersedia kalau ada langkah menimbang atau
+// mengukur untuk usia itu, bukan hanya bagian umum aturan posisi ukur.
+export const panduanTersedia = (p) => Boolean(p?.bagian?.some((b) => b.id !== 'posisi_ukur' && b.langkah?.length));
+export const usiaUntukPanduan = (bulan) => Math.min(228, Math.max(0, Math.floor(Number(bulan) || 0)));

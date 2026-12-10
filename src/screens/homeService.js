@@ -5,18 +5,18 @@ import { Alert, FlatList, RefreshControl, Text, View } from 'react-native';
 import * as Api from '../services/ApiService';
 import { useAuth } from '../context/AuthContext';
 import { useAnak } from '../context/AnakContext';
-import { pesanUntukPengguna } from '../utils/pesanError';
-import { awalHari, formatTanggalJam, gabungTanggalJam, teksWaktuServer } from '../utils/waktu';
+import { PESAN, pesanUntukPengguna } from '../utils/pesanError';
+import { teksWaktuServer } from '../utils/waktu';
 import {
   aksiDokterHome, bisaBatalHome, bisaBayarHome, infoStatus, METODE_BAYAR, STATUS_BAYAR, STATUS_HOME,
 } from '../utils/status';
 import { Icon } from '../components/icons';
 import { AppBar, Button, C, Card, Chip, Empty, ErrorBox, F, Field, IconBox, InfoBox, Loading, Screen, s, useIsiTab } from '../components/ui';
-import { KolomWaktu, RingkasanWaktu } from '../components/pemilihWaktu';
 import { BarisInfo, FormShell, PesanForm, PilihAnak, useMuatFokus } from '../components/formulir';
+import { PilihDokter, PilihSlot } from '../components/pilihDokter';
+import { idDokter, labelTanggal, teksBiayaDokter, utcKeWib } from '../utils/dokter';
 
 export const rupiah = (n) => `Rp${(Number(n) || 0).toLocaleString('id-ID')}`;
-const angka = (t) => Number(String(t).replace(/[^\d]/g, ''));
 
 // Kartu satu pesanan (dipakai orang tua dan dokter)
 export function KartuHomeService({ item, onPress, untukDokter }) {
@@ -28,7 +28,13 @@ export function KartuHomeService({ item, onPress, untukDokter }) {
         <IconBox name="home" tone="green" size={46} iconSize={22} radius={14} />
         <View style={{ flex: 1 }}>
           <Text style={s.h3} numberOfLines={1}>{item.complaint || 'Kunjungan dokter'}</Text>
-          <Text style={[s.small, { marginTop: 2 }]}>{item.child_name}{untukDokter ? ` · ${item.area}` : item.doctor_name ? ` · ${item.doctor_name}` : ''}</Text>
+          <Text style={[s.small, { marginTop: 2 }]}>{item.child_name}{untukDokter ? ` · ${item.area}` : ''}</Text>
+          {!untukDokter && item.doctor_name ? (
+            <View style={[s.row, { gap: 4, marginTop: 2 }]}>
+              <Icon name="user" size={13} color={C.muted} />
+              <Text style={s.small} numberOfLines={1}>{item.doctor_name}</Text>
+            </View>
+          ) : null}
           <Text style={[s.muted, { marginTop: 4 }]}>{teksWaktuServer(item.scheduled_at)}</Text>
         </View>
       </View>
@@ -68,26 +74,34 @@ export function PesanHomeServiceScreen({ navigation, route }) {
   const { auth } = useAuth();
   const { anak, terpilih } = useAnak();
   const [childId, setChildId] = useState(route.params?.child?.id || terpilih?.id || null);
+  // Pilih dokter dulu (dokter dari layar lain langsung terpilih), lalu slot dokter itu
+  const [dokter, setDokter] = useState(typeof route.params?.doctor === 'object' ? route.params.doctor : null);
+  const awalDokter = idDokter(route.params?.doctor);
+  const [slot, setSlot] = useState(null); // `mulai` slot (UTC), dikirim apa adanya sebagai scheduled_at
+  const [muatSlotKe, setMuatSlotKe] = useState(0);
   const [area, setArea] = useState('');
   const [address, setAddress] = useState(auth.user.address || '');
-  const [tanggal, setTanggal] = useState(null);
-  const [jam, setJam] = useState(null);
   const [complaint, setComplaint] = useState('');
   const [errors, setErrors] = useState({});
   const [serverError, setServerError] = useState('');
   const [loading, setLoading] = useState(false);
   useEffect(() => { if (!childId && terpilih) setChildId(terpilih.id); }, [childId, terpilih]);
   const hapusError = (k) => setErrors((e) => ({ ...e, [k]: undefined }));
-  const waktu = tanggal && jam ? gabungTanggalJam(tanggal, jam) : null;
+  const pilihDokter = useCallback((d) => {
+    setDokter(d);
+    setSlot(null);
+    setErrors((e) => ({ ...e, doctor: undefined, slot: undefined }));
+  }, []);
+  const pilihSlot = useCallback((m) => { setSlot(m); setErrors((e) => ({ ...e, slot: undefined })); }, []);
+  const wib = slot ? utcKeWib(slot) : null;
 
   function validate() {
     const e = {};
+    if (!dokter) e.doctor = 'Pilih dokter dulu.';
+    else if (!slot) e.slot = 'Pilih tanggal dan jam kunjungan.';
     if (!childId) e.child = 'Pilih anak.';
     if (area.trim().length < 3) e.area = 'Isi kelurahan atau kecamatan dan kota, minimal 3 huruf.';
     if (!address.trim()) e.address = 'Isi alamat lengkap tempat kunjungan.';
-    if (!tanggal) e.tanggal = 'Pilih tanggal.';
-    if (!jam) e.jam = 'Pilih jam.';
-    else if (waktu && waktu <= new Date()) e.jam = 'Waktu sudah lewat. Pilih jam yang belum lewat.';
     if (complaint.trim().length < 3) e.complaint = 'Ceritakan keluhan anak secara singkat.';
     setErrors(e);
     return Object.keys(e).length === 0;
@@ -99,13 +113,17 @@ export function PesanHomeServiceScreen({ navigation, route }) {
     setLoading(true);
     try {
       const h = await Api.createHomeVisit(auth.token, {
-        childId, area: area.trim(), address: address.trim(), waktu, complaint: complaint.trim(),
+        childId, doctorId: dokter.id, area: area.trim(), address: address.trim(), scheduledAt: slot, complaint: complaint.trim(),
       });
       navigation.replace('HomeServiceDetail', { id: h.id, baru: true });
     } catch (e) {
-      if (e.fields) {
+      if (e.status === 409) {
+        // Slot direbut pemesanan lain bersamaan: muat ulang slot dan minta pilih jam lain
+        setErrors((x) => ({ ...x, slot: PESAN.slotPenuh }));
+        setMuatSlotKe((n) => n + 1);
+      } else if (e.fields) {
         const f = e.fields;
-        setErrors({ child: f.child, area: f.area, address: f.address, jam: f.scheduled_at, complaint: f.complaint });
+        setErrors({ doctor: f.assigned_doctor, child: f.child, area: f.area, address: f.address, slot: f.scheduled_at, complaint: f.complaint });
       } else setServerError(pesanUntukPengguna(e));
     } finally {
       setLoading(false);
@@ -116,6 +134,8 @@ export function PesanHomeServiceScreen({ navigation, route }) {
   if (!anak) return <Screen><View style={s.content}><AppBar title="Pesan Dokter ke Rumah" onBack={back} /></View><Loading /></Screen>;
   return (
     <FormShell title="Pesan Dokter ke Rumah" onBack={back}>
+      <PilihDokter jenis="home_service" value={dokter} awalId={awalDokter} error={errors.doctor} onChange={pilihDokter} />
+      {dokter ? <PilihSlot dokter={dokter} value={slot} onChange={pilihSlot} error={errors.slot} muatKe={muatSlotKe} /> : null}
       <PilihAnak anak={anak} value={childId} onChange={(id) => { setChildId(id); hapusError('child'); }} error={errors.child}
         onTambah={() => navigation.navigate('TambahAnak')} />
       {anak.length ? (
@@ -126,16 +146,22 @@ export function PesanHomeServiceScreen({ navigation, route }) {
           <Field label="Alamat lengkap" icon="home" value={address} multiline
             onChangeText={(t) => { setAddress(t); hapusError('address'); }} error={errors.address}
             placeholder="Jalan, nomor rumah, RT/RW" hint="Alamat lengkap baru terlihat dokter setelah ia menerima pesananmu." />
-          <KolomWaktu label="Tanggal" mode="date" value={tanggal} minimumDate={awalHari()} error={errors.tanggal}
-            onChange={(d) => { setTanggal(d); hapusError('tanggal'); hapusError('jam'); }} />
-          <KolomWaktu label="Jam" mode="time" value={jam} error={errors.jam}
-            onChange={(d) => { setJam(d); hapusError('jam'); }} />
-          <RingkasanWaktu teks={waktu ? formatTanggalJam(waktu) : ''} />
           <Field label="Keluhan" icon="edit" value={complaint} maxLength={1000} multiline
             onChangeText={(t) => { setComplaint(t); hapusError('complaint'); }} error={errors.complaint} placeholder="Contoh: demam 2 hari" />
-          <InfoBox text="Biaya kunjungan ditentukan dokter saat menerima pesanan. Kamu bisa membatalkan selama pesanan belum diterima." />
+          {dokter ? (
+            <Card style={{ padding: 16 }}>
+              <Text style={s.h3}>Ringkasan</Text>
+              <BarisInfo icon="user" label="Dokter">{dokter.name}</BarisInfo>
+              <BarisInfo icon="clock" label="Waktu kunjungan">
+                {wib ? `${labelTanggal(wib.tanggal).panjang}, ${wib.jam} WIB` : 'Belum dipilih'}
+              </BarisInfo>
+              {/* Biaya hanya ditampilkan; server mengambilnya dari profil dokter saat pesanan dibuat */}
+              <BarisInfo icon="info" label="Biaya kunjungan (dari profil dokter)">{teksBiayaDokter(dokter)}</BarisInfo>
+            </Card>
+          ) : null}
+          <InfoBox text="Kamu bisa membatalkan selama pesanan belum diterima dokter." />
           <PesanForm teks={serverError} onRetry={simpan} memuat={loading} />
-          <Button title="Kirim Pesanan" onPress={simpan} loading={loading} />
+          <Button title="Kirim Pesanan" onPress={simpan} loading={loading} disabled={!dokter || !slot} />
         </>
       ) : null}
     </FormShell>
@@ -181,9 +207,7 @@ export function HomeServiceDetailScreen({ navigation, route }) {
   const { data: h, error, refreshing, reload, setData } = useMuatFokus(fn);
   const [proses, setProses] = useState('');
   const [aksiError, setAksiError] = useState('');
-  const [biaya, setBiaya] = useState('');
   const [catatan, setCatatan] = useState('');
-  const [errBiaya, setErrBiaya] = useState('');
 
   async function jalankan(nama, f) {
     setAksiError('');
@@ -210,11 +234,10 @@ export function HomeServiceDetailScreen({ navigation, route }) {
   const aksiDokter = role === 'dokter' ? aksiDokterHome(h, saya) : [];
   const milikDokterIni = role === 'dokter' && h.doctor === saya;
 
+  // Biaya sudah tercatat dari profil dokter saat pesanan dibuat; dokter tidak mengisinya lagi
   function terima() {
-    const n = angka(biaya);
-    if (!n || n <= 0) { setErrBiaya('Isi biaya kunjungan lebih dari 0.'); return; }
-    tanya('Terima pesanan?', `Biaya kunjungan ${rupiah(n)}. Biaya tidak bisa diubah setelah diterima.`, 'Terima',
-      () => jalankan('diterima', () => Api.acceptHomeVisit(auth.token, id, n)));
+    const biaya = h.fee > 0 ? `Biaya kunjungan ${rupiah(h.fee)} (dari profil dokter).` : 'Biaya kunjungan belum dicantumkan di profilmu.';
+    tanya('Terima pesanan?', biaya, 'Terima', () => jalankan('diterima', () => Api.acceptHomeVisit(auth.token, id)));
   }
 
   let alamat = h.address;
@@ -277,8 +300,6 @@ export function HomeServiceDetailScreen({ navigation, route }) {
             {/* Dokter */}
             {aksiDokter.includes('diterima') ? (
               <View>
-                <Field label="Biaya kunjungan (Rp)" icon="file" value={biaya} keyboardType="number-pad" placeholder="Contoh: 150000"
-                  onChangeText={(t) => { setBiaya(t); setErrBiaya(''); }} error={errBiaya} />
                 <Button title="Terima Pesanan" onPress={terima} loading={proses === 'diterima'} style={{ marginBottom: 12 }} />
               </View>
             ) : null}

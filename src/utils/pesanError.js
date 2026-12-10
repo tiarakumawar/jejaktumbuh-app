@@ -11,6 +11,7 @@ export const PESAN = {
   dilarang: 'Kamu tidak punya akses untuk melakukan ini.',
   tidakDitemukan: 'Data tidak ditemukan atau kamu tidak punya akses.',
   bentrok: 'Data ini baru saja diubah orang lain. Muat ulang lalu coba lagi.',
+  slotPenuh: 'Jam ini baru saja dipesan orang lain. Pilih jam lain.',
   terlaluBanyak: 'Terlalu banyak permintaan. Tunggu sebentar, lalu coba lagi.',
   isianSalah: 'Ada isian yang belum benar. Periksa lagi formnya.',
   lain: 'Terjadi kesalahan. Coba lagi beberapa saat lagi.',

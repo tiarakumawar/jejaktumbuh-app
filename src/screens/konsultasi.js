@@ -17,6 +17,8 @@ import {
   useIsiTab,
 } from '../components/ui';
 import { FormShell, PesanForm, PilihAnak, useMuatFokus } from '../components/formulir';
+import { PilihDokter } from '../components/pilihDokter';
+import { idDokter } from '../utils/dokter';
 
 // Kartu satu konsultasi (dipakai orang tua dan dokter)
 export function KartuKonsultasi({ item, onPress }) {
@@ -27,7 +29,13 @@ export function KartuKonsultasi({ item, onPress }) {
         <IconBox name="mail" tone="orange" size={46} iconSize={22} radius={14} />
         <View style={{ flex: 1 }}>
           <Text style={s.h3} numberOfLines={1}>{item.topic}</Text>
-          <Text style={[s.small, { marginTop: 2 }]}>{item.child_name}{item.doctor_name ? ` · ${item.doctor_name}` : ''}</Text>
+          <Text style={[s.small, { marginTop: 2 }]}>{item.child_name}</Text>
+          {item.doctor_name ? (
+            <View style={[s.row, { gap: 4, marginTop: 2 }]}>
+              <Icon name="user" size={13} color={C.muted} />
+              <Text style={s.small} numberOfLines={1}>{item.doctor_name}</Text>
+            </View>
+          ) : null}
           <Text style={[s.muted, { marginTop: 4 }]} numberOfLines={2}>{item.question}</Text>
         </View>
       </View>
@@ -64,6 +72,9 @@ export function BukaKonsultasiScreen({ navigation, route }) {
   const { auth } = useAuth();
   const { anak, terpilih } = useAnak();
   const [childId, setChildId] = useState(route.params?.child?.id || terpilih?.id || null);
+  // Langkah pertama: pilih dokter. Dari layar profil dokter, dokter itu langsung terpilih (params.doctor).
+  const [dokter, setDokter] = useState(typeof route.params?.doctor === 'object' ? route.params.doctor : null);
+  const awalDokter = idDokter(route.params?.doctor);
   const [topic, setTopic] = useState('');
   const [question, setQuestion] = useState('');
   const [errors, setErrors] = useState({});
@@ -73,6 +84,7 @@ export function BukaKonsultasiScreen({ navigation, route }) {
 
   function validate() {
     const e = {};
+    if (!dokter) e.doctor = 'Pilih dokter dulu.';
     if (!childId) e.child = 'Pilih anak.';
     if (topic.trim().length < 3) e.topic = 'Tulis topik singkat, minimal 3 huruf.';
     if (question.trim().length < 10) e.question = 'Ceritakan pertanyaanmu, minimal 10 huruf.';
@@ -85,10 +97,10 @@ export function BukaKonsultasiScreen({ navigation, route }) {
     if (!validate()) return;
     setLoading(true);
     try {
-      const k = await Api.createConsultation(auth.token, { childId, topic: topic.trim(), question: question.trim() });
+      const k = await Api.createConsultation(auth.token, { childId, doctorId: dokter.id, topic: topic.trim(), question: question.trim() });
       navigation.replace('KonsultasiDetail', { id: k.id, baru: true });
     } catch (e) {
-      if (e.fields) setErrors({ child: e.fields.child, topic: e.fields.topic, question: e.fields.question });
+      if (e.fields) setErrors({ doctor: e.fields.doctor, child: e.fields.child, topic: e.fields.topic, question: e.fields.question });
       else setServerError(pesanUntukPengguna(e));
     } finally {
       setLoading(false);
@@ -99,6 +111,8 @@ export function BukaKonsultasiScreen({ navigation, route }) {
   if (!anak) return <Screen><View style={s.content}><AppBar title="Buka Konsultasi" onBack={back} /></View><Loading /></Screen>;
   return (
     <FormShell title="Buka Konsultasi" onBack={back}>
+      <PilihDokter jenis="konsultasi" value={dokter} awalId={awalDokter} error={errors.doctor}
+        onChange={(d) => { setDokter(d); setErrors((x) => ({ ...x, doctor: undefined })); }} />
       <PilihAnak anak={anak} value={childId} onChange={setChildId} error={errors.child} onTambah={() => navigation.navigate('TambahAnak')} />
       {anak.length ? (
         <>
@@ -109,7 +123,8 @@ export function BukaKonsultasiScreen({ navigation, route }) {
           <InfoBox
             text="Konsultasi tidak langsung dijawab. Dokter akan membalas saat sempat; buka lagi konsultasi ini untuk melihat balasannya. Untuk keadaan darurat, segera ke fasilitas kesehatan terdekat." />
           <PesanForm teks={serverError} onRetry={kirim} memuat={loading} />
-          <Button title="Kirim Pertanyaan" onPress={kirim} loading={loading} />
+          <Button title="Kirim Pertanyaan" onPress={kirim} loading={loading} disabled={!dokter} />
+          {!dokter ? <Text style={[s.small, { textAlign: 'center', marginTop: 8 }]}>Pilih dokter dulu untuk mengirim pertanyaan.</Text> : null}
         </>
       ) : null}
     </FormShell>
@@ -203,7 +218,7 @@ export function KonsultasiDetailScreen({ navigation, route }) {
       {baru ? <InfoBox tone="green" icon="check" text="Konsultasi terkirim. Dokter akan membalas saat sempat." /> : null}
       <Card style={{ padding: 18 }}>
         <Text style={s.h2}>{k.topic}</Text>
-        <Text style={[s.small, { marginTop: 4 }]}>{k.child_name}{k.doctor_name ? ` · ditangani ${k.doctor_name}` : ''}</Text>
+        <Text style={[s.small, { marginTop: 4 }]}>{k.child_name}{k.doctor_name ? ` · Dokter: ${k.doctor_name}` : ''}</Text>
         <Chip label={st.label} tone={st.tone} style={{ marginTop: 8 }} />
       </Card>
       {role === 'dokter' && k.doctor === saya ? (

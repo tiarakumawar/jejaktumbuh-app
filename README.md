@@ -60,15 +60,28 @@ Catatan perilaku:
 - Hitung mundur pemeriksaan hanya ada di kartu Pemeriksaan di bawah menu Beranda, dari `GET /next-checkup` (jadwal wajib
   berikutnya) lewat `ringkasJadwalBerikutnya` di `src/utils/jadwal.js`. Tanpa jadwal, kartu disembunyikan. Kartu anak
   hanya memuat status gizi.
-- Maskot di kartu anak (Beranda, Profil Anak, Anakku) berganti pose sesuai status gizi terakhir
-  (`src/utils/poseMaskot.js`, gambar di `src/components/maskotPose.js`): ceria, semangat (apel dan mangkuk), aktif
-  (main bola), atau meteran (belum ada pengukuran). Tidak ada pose sedih.
+- Kartu anak (Beranda, Profil Anak, Anakku) memakai komponen `KartuAnak` yang sama: maskot besar di kiri yang
+  kepalanya menyembul di atas kartu, nama dan badge status di kanan. Ruang menyembul termasuk dalam tinggi kartu
+  karena FlatList horizontal di Android selalu memotong isi di luar batasnya.
+- Pose maskot sesuai status gizi terakhir (`src/utils/poseMaskot.js`, gambar di `src/components/maskotPose.js`):
+  ceria (normal), khawatir (gizi kurang, pendek, buruk, atau lebih), meteran (belum ada pengukuran).
+- Badge status gizi berwarna penuh (`src/utils/statusGizi.js`): hijau, oranye, atau merah lembut, dengan kontras
+  teks minimal 4,5 yang dites.
+- Kartu Pemeriksaan di Beranda berwarna oranye untuk jadwal hari ini atau besok, kuning untuk 2-7 hari lagi
+  (`tampilanJadwal` di `src/utils/jadwal.js`).
+- Detail jadwal wajib punya pilihan Cara pemeriksaan: di fasilitas atau ukur sendiri. Ukur sendiri hanya bisa dipilih
+  pada hari pemeriksaan (tanggal WIB) dan menampilkan panduan dari `GET /panduan-ukur` sebelum form Catat Pengukuran
+  yang mengirim appointment jadwal itu.
 - Navigasi menu memakai `tujuanMenu()` di `src/utils/menu.js`, yang membuat objek params BARU setiap tekan.
   React Navigation 7 mengabaikan params bersarang `{ screen, params }` yang identitas objeknya sudah pernah dipakai,
   sehingga mengirim ulang objek konstanta menu membuat tekan kedua tidak sampai ke tab Agenda.
 - Catat Pengukuran (kontrak 1.4.1): pilihan posisi ukur Berbaring/Berdiri dengan bawaan sesuai umur (di bawah 24 bulan
   berbaring). `appointment` hanya dikirim kalau dibuka dari jadwal wajib yang masih aktif (jadwal menjadi
   `selesai_mandiri`); selain itu pencatatan bebas. Hasil menampilkan `tinggi_terkoreksi_cm` bila ada koreksi 0,7 cm.
+- Konsultasi dan Dokter ke Rumah wajib memilih dokter (`GET /doctors`, komponen `src/components/pilihDokter.js`).
+  Dokter ke Rumah memilih slot dari `GET /doctors/{id}/slots` sebagai chip tanggal dan jam WIB; `mulai` slot (UTC)
+  dikirim apa adanya sebagai `scheduled_at`. Biaya hanya ditampilkan dari profil dokter. Kedua form menerima
+  parameter `doctor` (objek atau id) supaya dokter langsung terpilih.
 - Detail Jadwal: tombol Batalkan hanya untuk jadwal tambahan; jadwal wajib menampilkan catatan untuk menghubungi puskesmas.
 - Semua layar bertab memakai `useIsiTab()` (`ui.js`): jarak bawah konten setinggi tab bar melayang + safe area.
 - Kontrak backend 1.4.0 mewajibkan dokter dipilih untuk konsultasi dan home service. Sampai pilihan dokter dibuat,
@@ -107,8 +120,9 @@ Semua layar memakai komponen di `src/components/ui.js` supaya ukuran dan jarak s
 | `src/utils/temaAnak.js` | 6 warna tema kartu anak, pembagian warna otomatis, cek kontras teks |
 | `src/utils/sapaan.js` | sapaan Selamat pagi/siang/sore/malam |
 | `src/utils/pengukuran.js` | posisi ukur bawaan, appointment untuk ukur mandiri, info tinggi terkoreksi |
+| `src/utils/dokter.js` | slot dokter per tanggal, UTC ke WIB, teks biaya |
 | `src/utils/poseMaskot.js` | pose maskot sesuai status gizi |
-| `src/utils/profil.js` | tata letak baris email dan telepon di kartu profil Akun |
+| `src/utils/statusGizi.js` | tingkat, label, dan warna badge status gizi |
 | `src/utils/konsultasi.js` | pembagian daftar konsultasi di tab dokter (kontrak lama dan 1.4.0) |
 | `src/utils/tips.js` | daftar Tips hari ini beserta artikel dan sumbernya |
 

@@ -4,7 +4,20 @@ import React, { useCallback, useRef, useState } from 'react';
 import { KeyboardAvoidingView, Platform, ScrollView, Text, View } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
 import { pesanUntukPengguna } from '../utils/pesanError';
-import { AppBar, Button, C, Chip, Empty, IconBox, Screen, s } from './ui';
+import { AppBar, Button, C, Card, Chip, Empty, IconBox, Screen, s } from './ui';
+
+// Kartu "Catat pertumbuhan di luar jadwal": SAMA di Profil Anak dan layar Pemeriksaan.
+// Membuka form Catat Pengukuran tanpa appointment (tidak berhubungan dengan jadwal wajib).
+export function KartuCatatLuarJadwal({ onPress, style }) {
+  return (
+    <Card style={[{ padding: 16 }, style]}>
+      <Button title="Catat pertumbuhan di luar jadwal" variant="secondary" onPress={onPress} />
+      <Text style={[s.small, { marginTop: 10, lineHeight: 17, textAlign: 'center' }]}>
+        Untuk penimbangan di rumah atau di tempat lain. Pemeriksaan wajib tetap mengikuti jadwal di Agenda.
+      </Text>
+    </Card>
+  );
+}
 
 // Muat data setiap kali layar dibuka, dengan tarik untuk menyegarkan.
 // Pemuatan ulang saat kembali ke layar tidak menampilkan layar memuat lagi.

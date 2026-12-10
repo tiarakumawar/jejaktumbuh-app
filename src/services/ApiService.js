@@ -238,6 +238,22 @@ export function getAppointments(token, { childId } = {}) {
 
 // Jadwal pemeriksaan wajib berikutnya seorang anak (kontrak 1.4.0, GET /next-checkup?child=...).
 // Respons { child, fasilitas_terhubung, jadwal | null, aksi, slot_pindah, catatan }.
+// Daftar dokter aktif (tanpa login). jenis: 'konsultasi' atau 'home_service' untuk menyaring.
+export function getDoctors(jenis) {
+  const saring = jenis === 'konsultasi' ? '&konsultasi=1' : jenis === 'home_service' ? '&home_service=1' : '';
+  return daftar(`/doctors?perPage=100${saring}`);
+}
+
+// Slot home service tersedia seorang dokter (tanpa login). Respons { doctor, from, to, zona_waktu, items }.
+export function getDoctorSlots(doctorId) {
+  return own(`/doctors/${encodeURIComponent(doctorId)}/slots`);
+}
+
+// Panduan menimbang dan mengukur anak (tanpa login, kontrak 1.4.1). usiaBulan 0-228.
+export function getPanduanUkur(usiaBulan) {
+  return own(`/panduan-ukur?usia_bulan=${encodeURIComponent(usiaBulan)}`);
+}
+
 export function getNextCheckup(token, childId) {
   return own(`/next-checkup?child=${encodeURIComponent(childId)}`, { token });
 }
@@ -277,11 +293,13 @@ export function getHomeVisit(token, id) {
   return own(`/home-visits/${id}`, { token });
 }
 
-export function createHomeVisit(token, { childId, area, address, waktu, complaint }) {
+// Kontrak 1.4.0: assigned_doctor wajib; scheduled_at = `mulai` slot dokter (UTC) apa adanya.
+// Biaya diambil server dari profil dokter, jadi tidak dikirim.
+export function createHomeVisit(token, { childId, doctorId, area, address, scheduledAt, complaint }) {
   return own('/home-visits', {
     method: 'POST',
     token,
-    body: { child: childId, area, ...(address ? { address } : {}), scheduled_at: keServer(waktu), complaint },
+    body: { child: childId, assigned_doctor: doctorId, area, ...(address ? { address } : {}), scheduled_at: scheduledAt, complaint },
   });
 }
 
@@ -294,7 +312,8 @@ export const cancelHomeVisit = (token, id) => patchHomeVisit(token, id, { status
 // Pembayaran SIMULASI: hanya metode dan status lunas, tanpa nomor kartu atau rekening
 export const payHomeVisit = (token, id, method) => patchHomeVisit(token, id, { payment_method: method, payment_status: 'lunas' });
 // Dokter
-export const acceptHomeVisit = (token, id, fee) => patchHomeVisit(token, id, { status: 'diterima', fee });
+// Kontrak 1.4.0: fee diambil dari profil dokter dan tidak boleh dikirim (dokter yang mengirim fee dibalas 403)
+export const acceptHomeVisit = (token, id) => patchHomeVisit(token, id, { status: 'diterima' });
 export const rejectHomeVisit = (token, id, note) => patchHomeVisit(token, id, { status: 'ditolak', ...(note ? { status_note: note } : {}) });
 export const finishHomeVisit = (token, id, note) => patchHomeVisit(token, id, { status: 'selesai', ...(note ? { status_note: note } : {}) });
 
@@ -307,8 +326,9 @@ export function getConsultation(token, id) {
   return own(`/consultations/${id}`, { token });
 }
 
-export function createConsultation(token, { childId, topic, question }) {
-  return own('/consultations', { method: 'POST', token, body: { child: childId, topic, question } });
+// Kontrak 1.4.0: doctor wajib (dokter aktif yang menerima konsultasi)
+export function createConsultation(token, { childId, doctorId, topic, question }) {
+  return own('/consultations', { method: 'POST', token, body: { child: childId, doctor: doctorId, topic, question } });
 }
 
 export function closeConsultation(token, id) {

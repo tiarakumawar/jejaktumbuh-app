@@ -24,7 +24,7 @@ test('gizi baik atau normal: ceria (TB/U tinggi juga normal)', () => {
   assert.equal(poseUntukStatus(remaja('gizi baik', 'tinggi')), 'ceria');
 });
 
-test('gizi kurang, sangat kurang, pendek, sangat pendek, gizi buruk: semangat (bukan sedih)', () => {
+test('gizi kurang, sangat kurang, pendek, sangat pendek, gizi buruk: khawatir', () => {
   for (const m of [
     balita('berat badan kurang', 'normal'),
     balita('berat badan sangat kurang', 'normal'),
@@ -32,23 +32,19 @@ test('gizi kurang, sangat kurang, pendek, sangat pendek, gizi buruk: semangat (b
     balita('berat badan normal', 'sangat pendek'),
     remaja('gizi kurang', 'normal'),
     remaja('gizi buruk', 'normal'),
-  ]) assert.equal(poseUntukStatus(m), 'semangat', JSON.stringify(m));
+  ]) assert.equal(poseUntukStatus(m), 'khawatir', JSON.stringify(m));
 });
 
-test('gizi lebih, obesitas, risiko berat badan lebih: aktif', () => {
-  assert.equal(poseUntukStatus(balita('risiko berat badan lebih', 'normal')), 'aktif');
-  assert.equal(poseUntukStatus(remaja('gizi lebih', 'normal')), 'aktif');
-  assert.equal(poseUntukStatus(remaja('obesitas', 'tinggi')), 'aktif');
+test('gizi lebih, obesitas, risiko berat badan lebih: wajah khawatir yang sama', () => {
+  assert.equal(poseUntukStatus(balita('risiko berat badan lebih', 'normal')), 'khawatir');
+  assert.equal(poseUntukStatus(remaja('gizi lebih', 'normal')), 'khawatir');
+  assert.equal(poseUntukStatus(remaja('obesitas', 'tinggi')), 'khawatir');
 });
 
-test('kurang dan lebih sekaligus: semangat didahulukan', () => {
-  assert.equal(poseUntukStatus(remaja('gizi lebih', 'pendek')), 'semangat');
-});
-
-test('tidak pernah memakai pose sedih', () => {
+test('hanya tiga pose: ceria, khawatir, meteran (pose buah dan pose main bola sudah dihapus)', () => {
   const semua = ['berat badan sangat kurang', 'berat badan kurang', 'berat badan normal', 'risiko berat badan lebih']
     .flatMap((bb) => ['sangat pendek', 'pendek', 'normal', 'tinggi'].map((tb) => poseUntukStatus(balita(bb, tb))));
-  assert.ok(semua.every((p) => ['ceria', 'semangat', 'aktif'].includes(p)));
+  assert.deepEqual([...new Set(semua)].sort(), ['ceria', 'khawatir']);
 });
 
 // ---------- Catat pengukuran (kontrak 1.4.1) ----------

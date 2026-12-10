@@ -5,14 +5,12 @@ import { Alert, KeyboardAvoidingView, Platform, Pressable, ScrollView, Text, Vie
 import { useFocusEffect } from '@react-navigation/native';
 import { useAuth } from '../context/AuthContext';
 import { useAnak } from '../context/AnakContext';
-import Svg, { Path } from 'react-native-svg';
 import { useAngkaNaik } from '../components/gerak';
-import { kontakSatuBaris } from '../utils/profil';
 import * as Api from '../services/ApiService';
 import { pesanUntukPengguna } from '../utils/pesanError';
 import { Icon } from '../components/icons';
 import {
-  AppBar, Avatar, Button, C, Card, Chip, F, Field, IconBox, InfoBox, Maskot, Screen, TombolIkon, s, useIsiTab,
+  AppBar, Avatar, Button, C, Card, F, Field, IconBox, InfoBox, Screen, TombolIkon, s, useIsiTab,
 } from '../components/ui';
 import { PasswordField } from './auth';
 import appConfig from '../../app.json';
@@ -49,62 +47,24 @@ function useNamaFasilitas(facilityId) {
   return nama;
 }
 
-// Latar kartu profil: SATU warna pastel lembut di bagian atas dengan tepi bawah melengkung halus
-const TINGGI_LATAR = 84;
-function LatarProfil() {
-  return (
-    <Svg pointerEvents="none" width="100%" height={TINGGI_LATAR} viewBox={`0 0 100 ${TINGGI_LATAR}`} preserveAspectRatio="none"
-      style={{ position: 'absolute', left: 0, right: 0, top: 0 }}>
-      <Path d={`M0 0 H100 V${TINGGI_LATAR - 22} Q50 ${TINGGI_LATAR + 6} 0 ${TINGGI_LATAR - 22} Z`} fill={C.primaryLight} />
-    </Svg>
-  );
-}
-
-// Kotak statistik ringkas (sekitar 64 px): ikon kecil, angka (menghitung naik), dan label dalam satu baris
-function KotakStat({ icon, angka, label, bg, warna, onPress, ulang }) {
+// Statistik di bawah kartu profil: angka tebal (menghitung naik) dan label, bisa diketuk. Tanpa kotak berwarna.
+function Statistik({ angka, label, onPress, ulang }) {
   const tampil = useAngkaNaik(angka, { ulang });
   return (
     <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={`${angka} ${label}, buka`}
-      style={({ pressed }) => [s.row, {
-        flex: 1, height: 64, justifyContent: 'center', gap: 8, paddingHorizontal: 10, borderRadius: 18, backgroundColor: bg,
-      }, pressed && { opacity: 0.8 }]}>
-      <Icon name={icon} size={18} color={warna} />
-      <Text style={{ fontFamily: F.judul, fontSize: 20, lineHeight: 26, color: warna }}>{tampil}</Text>
-      <Text style={{ fontFamily: F.medium, fontSize: 12, color: warna, flexShrink: 1 }} numberOfLines={1}>{label}</Text>
+      style={({ pressed }) => [s.row, { flex: 1, justifyContent: 'center', gap: 6, paddingVertical: 12 }, pressed && { opacity: 0.6 }]}>
+      <Text style={{ fontFamily: F.judul, fontSize: 20, lineHeight: 26, color: C.text }}>{tampil}</Text>
+      <Text style={{ fontFamily: F.medium, fontSize: 13, color: C.muted }} numberOfLines={1}>{label}</Text>
     </Pressable>
   );
 }
 
-// Email dan telepon rata tengah: satu baris dipisah titik kalau muat, kalau tidak telepon di baris kedua
-function BarisKontak({ email, telepon }) {
-  const [lebar, setLebar] = useState(0);
-  const satu = !lebar || kontakSatuBaris(email, telepon, lebar);
-  const Email = (
-    <View style={[s.row, { gap: 4, flexShrink: 1, minWidth: 0 }]}>
-      <Icon name="mail" size={14} color={C.muted} />
-      <Text style={[s.muted, { fontSize: 12, flexShrink: 1 }]} numberOfLines={1} ellipsizeMode="middle">{email}</Text>
-    </View>
-  );
-  const Telepon = telepon ? (
-    <View style={[s.row, { gap: 4 }]}>
-      <Icon name="phone" size={14} color={C.muted} />
-      <Text style={[s.muted, { fontSize: 12 }]} numberOfLines={1}>{telepon}</Text>
-    </View>
-  ) : null;
+// Email atau telepon: satu baris kecil dengan ikon, rata kiri
+function BarisKecil({ icon, children }) {
   return (
-    <View onLayout={(e) => setLebar(Math.floor(e.nativeEvent.layout.width))} style={{ alignSelf: 'stretch', alignItems: 'center', marginTop: 4, paddingHorizontal: 16 }}>
-      {satu ? (
-        <View style={[s.row, { justifyContent: 'center', maxWidth: '100%' }]}>
-          {Email}
-          {Telepon ? <Text style={[s.muted, { marginHorizontal: 6 }]}>·</Text> : null}
-          {Telepon}
-        </View>
-      ) : (
-        <>
-          <View style={[s.row, { justifyContent: 'center', maxWidth: '100%' }]}>{Email}</View>
-          <View style={{ marginTop: 2 }}>{Telepon}</View>
-        </>
-      )}
+    <View style={[s.row, { gap: 6, marginTop: 4 }]}>
+      <Icon name={icon} size={14} color={C.muted} />
+      <Text style={[s.muted, { fontSize: 12, flexShrink: 1 }]} numberOfLines={1} ellipsizeMode="middle">{children}</Text>
     </View>
   );
 }
@@ -137,40 +97,28 @@ export function AkunScreen({ navigation }) {
     <Screen>
       <ScrollView contentContainerStyle={isiTab}>
         <Text style={[s.h1, { marginBottom: 16 }]}>Akun</Text>
-        <View style={[{ backgroundColor: C.white, borderRadius: 28, marginBottom: 16, overflow: 'hidden', paddingBottom: 18, alignItems: 'center' }, s.shadowCard]}>
-          <LatarProfil />
-          <TombolIkon icon="edit" size={30} label="Ubah profil" warna={C.white} onPress={() => navigation.navigate('EditProfil')}
-            style={{ position: 'absolute', right: 12, top: 12 }} />
-
-          {/* Lingkaran inisial sedikit menumpang ke tepi bawah latar */}
-          <View style={{
-            marginTop: 40, borderWidth: 3, borderColor: C.white, borderRadius: 39, backgroundColor: C.white,
-            shadowColor: '#8C6633', shadowOpacity: 0.16, shadowOffset: { width: 0, height: 4 }, shadowRadius: 10, elevation: 5,
-          }}>
-            <Avatar name={u.name || u.email} size={72} />
-          </View>
-
-          <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', alignItems: 'center', columnGap: 8, rowGap: 4, marginTop: 12, paddingHorizontal: 16 }}>
-            <Text style={{ fontFamily: F.judul, fontSize: 20, lineHeight: 28, color: C.text, textAlign: 'center', flexShrink: 1 }} numberOfLines={2}>
-              {u.name || '-'}
-            </Text>
-            <View style={{ backgroundColor: orangTua ? C.greenLight : C.blueLight, borderRadius: 999, paddingHorizontal: 8, paddingVertical: 2 }}>
-              <Text style={{ fontFamily: F.semibold, fontSize: 10, color: orangTua ? C.greenText : '#2563B8' }}>{NAMA_PERAN[role] || role}</Text>
+        {/* Kartu profil mendatar: inisial di kiri; nama, peran, email, dan telepon di kanan (rata kiri) */}
+        <View style={[{ backgroundColor: C.white, borderRadius: 28, marginBottom: 16 }, s.shadowCard]}>
+          <View style={[s.row, { alignItems: 'flex-start', gap: 14, padding: 16, paddingRight: 52 }]}>
+            <Avatar name={u.name || u.email} size={64} />
+            <View style={{ flex: 1, minWidth: 0 }}>
+              <Text style={{ fontFamily: F.judul, fontSize: 19, lineHeight: 25, color: C.text }} numberOfLines={2}>{u.name || '-'}</Text>
+              <View style={{ alignSelf: 'flex-start', marginTop: 4, backgroundColor: orangTua ? C.greenLight : C.blueLight, borderRadius: 999, paddingHorizontal: 8, paddingVertical: 2 }}>
+                <Text style={{ fontFamily: F.semibold, fontSize: 11, color: orangTua ? C.greenText : '#2563B8' }}>{NAMA_PERAN[role] || role}</Text>
+              </View>
+              <BarisKecil icon="mail">{u.email}</BarisKecil>
+              {u.phone ? <BarisKecil icon="phone">{u.phone}</BarisKecil> : null}
+              {role === 'petugas' ? <BarisKecil icon="puskesmas">{namaFasilitas || 'Memuat nama fasilitas...'}</BarisKecil> : null}
             </View>
           </View>
-          <BarisKontak email={u.email} telepon={u.phone} />
-          {role === 'petugas' ? (
-            <Text style={[s.muted, { fontSize: 12, marginTop: 4, textAlign: 'center', paddingHorizontal: 16 }]} numberOfLines={2}>
-              {namaFasilitas || 'Memuat nama fasilitas...'}
-            </Text>
-          ) : null}
+          <TombolIkon icon="edit" size={30} label="Ubah profil" warna={C.primaryLight} onPress={() => navigation.navigate('EditProfil')}
+            style={{ position: 'absolute', right: 12, top: 12 }} />
 
           {orangTua ? (
-            <View style={{ flexDirection: 'row', gap: 10, marginTop: 18, alignSelf: 'stretch', paddingHorizontal: 16 }}>
-              <KotakStat icon="baby" angka={jumlah.anak} label="Anak" bg={C.blueLight} warna="#2563B8" ulang={fokusKe}
-                onPress={() => navigation.navigate('Anakku')} />
-              <KotakStat icon="ruler" angka={jumlah.ukur} label="Pengukuran" bg={C.greenLight} warna={C.greenText} ulang={fokusKe}
-                onPress={bukaPengukuran} />
+            <View style={[s.row, { borderTopWidth: 1, borderTopColor: C.border, marginHorizontal: 16 }]}>
+              <Statistik angka={jumlah.anak} label="Anak" ulang={fokusKe} onPress={() => navigation.navigate('Anakku')} />
+              <View style={{ width: 1, height: 24, backgroundColor: C.border }} />
+              <Statistik angka={jumlah.ukur} label="Pengukuran" ulang={fokusKe} onPress={bukaPengukuran} />
             </View>
           ) : null}
         </View>

@@ -1,14 +1,14 @@
 // Tab Agenda (orang tua): jadwal pemeriksaan, home service, dan konsultasi.
 // Layar detail jadwal juga dipakai petugas (konfirmasi, tolak dengan alasan, selesai).
 import React, { useCallback, useEffect, useState } from 'react';
-import { Alert, FlatList, Pressable, RefreshControl, Text, View } from 'react-native';
+import { Alert, FlatList, Linking, Pressable, RefreshControl, Text, View } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Api from '../services/ApiService';
 import { useAuth } from '../context/AuthContext';
 import { useAnak } from '../context/AnakContext';
 import { pesanUntukPengguna } from '../utils/pesanError';
 import {
-  awalHari, dariServer, formatTanggalJam, gabungTanggalJam, teksWaktuServer,
+  awalHari, dariServer, formatTanggal, formatTanggalJam, gabungTanggalJam, teksWaktuServer,
 } from '../utils/waktu';
 import { teksBiaya } from '../utils/fasilitas';
 import {
@@ -16,14 +16,17 @@ import {
 } from '../utils/status';
 import { Icon } from '../components/icons';
 import {
-  AppBar, Button, C, Card, Chip, Empty, ErrorBox, Field, IconBox, InfoBox, Loading, Screen, TombolIkon, TombolLabel, s,
+  AppBar, Button, C, Card, Chip, Empty, ErrorBox, F, Field, IconBox, InfoBox, Loading, Screen, TombolIkon, TombolLabel, s,
   useIsiTab,
 } from '../components/ui';
-import { BAGIAN_AGENDA, validasiJadwal } from '../utils/jadwal';
+import {
+  BAGIAN_AGENDA, panduanTersedia, statusUkurSendiri, usiaUntukPanduan, validasiJadwal,
+} from '../utils/jadwal';
+import { bulanSejak } from './anak';
 import { KolomWaktu, RingkasanWaktu } from '../components/pemilihWaktu';
 import { KolomFasilitas } from '../components/pilihFasilitas';
 import {
-  BarisInfo, FormShell, PesanForm, PilihAnak, PilihBagian, useMuatFokus,
+  BarisInfo, FormShell, KartuCatatLuarJadwal, PesanForm, PilihAnak, PilihBagian, useMuatFokus,
 } from '../components/formulir';
 import { Perayaan } from '../components/gerak';
 import { DaftarHomeService } from './homeService';
@@ -228,6 +231,99 @@ export function BuatJadwalScreen({ navigation, route }) {
 }
 
 // ---------- Detail jadwal (orang tua dan petugas) ----------
+// ---------- Cara pemeriksaan (jadwal wajib, orang tua) ----------
+// Dua pilihan: di fasilitas (bawaan) atau ukur sendiri. Ukur sendiri hanya bisa dipilih pada hari pemeriksaan
+// (tanggal WIB sama dengan tanggal jadwal), tampil nonaktif sebelumnya, dan disembunyikan setelah lewat.
+function PilihanCara({ judul, keterangan, aktif, nonaktif, onPress }) {
+  return (
+    <Pressable onPress={onPress} disabled={nonaktif} accessibilityRole="radio"
+      accessibilityState={{ checked: aktif, disabled: nonaktif }}
+      style={({ pressed }) => [s.row, {
+        gap: 12, padding: 14, borderRadius: 18, borderWidth: 2, marginBottom: 10,
+        borderColor: aktif ? C.primary : C.border, backgroundColor: aktif ? C.primaryLight : C.white,
+        opacity: nonaktif ? 0.55 : 1,
+      }, pressed && { opacity: 0.85 }]}>
+      <View style={{ width: 22, height: 22, borderRadius: 11, borderWidth: 2, borderColor: aktif ? C.text : C.muted, alignItems: 'center', justifyContent: 'center' }}>
+        {aktif ? <View style={{ width: 11, height: 11, borderRadius: 6, backgroundColor: C.text }} /> : null}
+      </View>
+      <View style={{ flex: 1 }}>
+        <Text style={s.h3}>{judul}</Text>
+        <Text style={[s.small, { marginTop: 2 }]}>{keterangan}</Text>
+      </View>
+    </Pressable>
+  );
+}
+
+// Panduan langkah demi langkah dari GET /panduan-ukur?usia_bulan= beserta sumbernya
+function PanduanUkur({ child }) {
+  const usia = usiaUntukPanduan(bulanSejak(child.birth_date));
+  const fn = useCallback(() => Api.getPanduanUkur(usia), [usia]);
+  const { data, error, reload } = useMuatFokus(fn);
+  if (error && !data) return <ErrorBox message={error} onRetry={reload} />;
+  if (!data) return <Loading />;
+  const Sumber = ({ daftar }) => (daftar || []).map((x) => (
+    <Pressable key={`${x.nama}-${x.bagian}`} onPress={() => x.url && Linking.openURL(x.url)} disabled={!x.url}
+      accessibilityRole={x.url ? 'link' : undefined}>
+      <Text style={[s.small, { marginTop: 6, lineHeight: 17, color: x.url ? '#2563B8' : C.muted }]}>
+        Sumber: {x.nama}{x.bagian ? `, ${x.bagian}` : ''}
+      </Text>
+    </Pressable>
+  ));
+  return (
+    <View>
+      {!panduanTersedia(data) ? (
+        <InfoBox tone="orange" icon="info" text="Panduan resmi untuk usia ini belum tersedia, disarankan mengukur di puskesmas." />
+      ) : null}
+      {(data.bagian || []).map((b) => (
+        <Card key={b.id || b.judul} style={{ padding: 16 }}>
+          <Text style={s.h3}>{b.judul}</Text>
+          {(b.langkah || []).map((l, i) => (
+            <View key={l} style={[s.row, { alignItems: 'flex-start', gap: 10, marginTop: 10 }]}>
+              <View style={{ width: 22, height: 22, borderRadius: 11, backgroundColor: C.primaryLight, alignItems: 'center', justifyContent: 'center' }}>
+                <Text style={{ fontFamily: F.bold, fontSize: 11, color: C.text }}>{i + 1}</Text>
+              </View>
+              <Text style={[s.muted, { flex: 1, fontSize: 13, lineHeight: 19 }]}>{l}</Text>
+            </View>
+          ))}
+          <Sumber daftar={b.sumber} />
+        </Card>
+      ))}
+      {(data.catatan_umum || []).map((c) => (
+        <View key={c.isi} style={{ marginBottom: 12, paddingHorizontal: 4 }}>
+          <Text style={[s.small, { lineHeight: 17 }]}>{c.isi}</Text>
+          <Sumber daftar={c.sumber} />
+        </View>
+      ))}
+    </View>
+  );
+}
+
+function CaraPemeriksaan({ jadwal, child, navigation }) {
+  const [cara, setCara] = useState('faskes');
+  const ukur = statusUkurSendiri(jadwal);
+  if (!ukur) return null;
+  const tanggal = formatTanggal(dariServer(jadwal.scheduled_at));
+  const sendiri = cara === 'sendiri' && ukur === 'aktif';
+  return (
+    <View style={{ marginBottom: 8 }}>
+      <Text style={[s.h2, { marginBottom: 12, marginTop: 4 }]}>Cara pemeriksaan</Text>
+      <PilihanCara judul={`Di ${jadwal.facility_name || 'fasilitas kesehatan'}`} aktif={!sendiri} onPress={() => setCara('faskes')}
+        keterangan="Datang sesuai jadwal. Petugas yang menimbang dan mengukur." />
+      {ukur !== 'lewat' ? (
+        <PilihanCara judul="Ukur sendiri" aktif={sendiri} nonaktif={ukur === 'nanti'} onPress={() => setCara('sendiri')}
+          keterangan={ukur === 'nanti' ? `Bisa dipilih pada hari pemeriksaan, ${tanggal}` : 'Timbang dan ukur di rumah hari ini, lalu catat hasilnya.'} />
+      ) : null}
+      {sendiri ? (
+        <View style={{ marginTop: 6 }}>
+          <PanduanUkur child={child} />
+          <Button title="Lanjut catat hasil" style={{ marginBottom: 12 }}
+            onPress={() => navigation.navigate('TambahPengukuran', { child, jadwal })} />
+        </View>
+      ) : null}
+    </View>
+  );
+}
+
 export function JadwalDetailScreen({ navigation, route }) {
   const { auth, role } = useAuth();
   const { anak } = useAnak();
@@ -293,7 +389,7 @@ export function JadwalDetailScreen({ navigation, route }) {
   const aksi = role === 'petugas' ? aksiPetugasJadwal(data) : [];
   const waktu = dariServer(data.scheduled_at);
   const wajib = data.jenis === 'wajib';
-  // Catat pertumbuhan (ukur mandiri) untuk anak di jadwal ini; anak diambil dari daftar anak orang tua
+  // Anak di jadwal ini (dari daftar anak orang tua) untuk ukur sendiri dan catat di luar jadwal
   const anakJadwal = role === 'orang_tua' ? (anak || []).find((a) => a.id === data.child) : null;
 
   return (
@@ -351,13 +447,16 @@ export function JadwalDetailScreen({ navigation, route }) {
               </View>
             ) : null}
 
-            {anakJadwal ? (
-              <Button title="Catat pertumbuhan" style={{ marginBottom: 12 }}
-                onPress={() => navigation.navigate('TambahPengukuran', { child: anakJadwal, jadwal: data })} />
-            ) : null}
+            {/* Jadwal wajib: pilih cara pemeriksaan (di fasilitas atau ukur sendiri pada hari H) */}
+            {anakJadwal && wajib ? <CaraPemeriksaan jadwal={data} child={anakJadwal} navigation={navigation} /> : null}
 
             {role === 'orang_tua' && bisaBatalJadwal(data) ? (
-              <Button title="Batalkan Jadwal" variant="danger" onPress={batalkan} loading={proses === 'dibatalkan'} style={{ marginTop: 4 }} />
+              <Button title="Batalkan Jadwal" variant="danger" onPress={batalkan} loading={proses === 'dibatalkan'} style={{ marginTop: 4, marginBottom: 16 }} />
+            ) : null}
+
+            {/* Terpisah dari jadwal: pencatatan bebas tanpa appointment, sama dengan di Profil Anak */}
+            {anakJadwal ? (
+              <KartuCatatLuarJadwal onPress={() => navigation.navigate('TambahPengukuran', { child: anakJadwal })} />
             ) : null}
             {role === 'orang_tua' && wajib ? (
               <Text style={[s.small, { textAlign: 'center', marginTop: 4 }]}>
