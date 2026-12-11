@@ -7,6 +7,7 @@ import { pesanUntukPengguna } from '../utils/pesanError';
 import { useAuth } from '../context/AuthContext';
 import { useAnak } from '../context/AnakContext';
 import { useRingkasan } from '../context/RingkasanContext';
+import { KONSUL_ORANG_TUA } from '../utils/ringkasan';
 import { Icon } from '../components/icons';
 import {
   AppBar, Bulatan, Button, C, Card, Chip, Dekor, Empty, ErrorBox, F, IconBox, InfoBox, Loading, Maskot,
@@ -369,7 +370,7 @@ export function BerandaScreen({ navigation }) {
   // Badge Konsultasi: balasan dokter yang belum dibaca
   const menu = MENU_BERANDA.map((x) => ({
     ...x,
-    badge: x.label === 'Konsultasi' ? jumlah('konsultasi_belum_dibaca') : 0,
+    badge: x.label === 'Konsultasi' ? jumlah(KONSUL_ORANG_TUA) : 0, // balasan belum dibaca + menunggu bayar
     onPress: () => navigation.navigate(...tujuanMenu(x, terpilih)), // params baru setiap tekan
   }));
 

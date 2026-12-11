@@ -9,17 +9,23 @@ export function labelBadge(n) {
 }
 
 // Angka dari respons ringkasan (atau objek `angka`-nya). Kunci yang tidak ada atau bukan angka dihitung 0.
+// `lokal`: angka yang dihitung aplikasi dari daftar milik pengguna (bukan field server), misalnya
+// konsultasi_menunggu_bayar orang tua. kunci boleh berupa daftar: hasilnya dijumlahkan.
 export function angkaRingkasan(ringkasan, kunci) {
-  const a = ringkasan?.angka || ringkasan || {};
+  if (Array.isArray(kunci)) return kunci.reduce((n, k) => n + angkaRingkasan(ringkasan, k), 0);
+  const a = { ...(ringkasan?.lokal || {}), ...(ringkasan?.angka || ringkasan || {}) };
   const x = Number(a[kunci]);
   return typeof a[kunci] === 'number' && Number.isFinite(x) && x > 0 ? x : 0;
 }
+
+// Badge konsultasi orang tua: balasan belum dibaca + konsultasi yang menunggu dibayar
+export const KONSUL_ORANG_TUA = ['konsultasi_belum_dibaca', 'konsultasi_menunggu_bayar'];
 
 // Badge di ikon tab bar per peran: nama tab -> kunci angka di /ringkasan-saya.
 // Orang tua: konsultasi dengan balasan belum dibaca di tab Agenda, pengajuan faskes yang ditolak di tab Anakku.
 // Jadwal wajib yang belum dikonfirmasi tampil di kartu Jadwal terdekat (Beranda), bukan di tab.
 export const BADGE_TAB = {
-  orang_tua: { Agenda: 'konsultasi_belum_dibaca', Anakku: 'pengajuan_faskes_ditolak_belum_dilihat' },
+  orang_tua: { Agenda: KONSUL_ORANG_TUA, Anakku: 'pengajuan_faskes_ditolak_belum_dilihat' },
   dokter: { KonsulDokter: 'konsultasi_belum_dibaca', HomeDokter: 'home_service_menunggu' },
   petugas: { AnakPetugas: 'pengajuan_menunggu', JadwalPetugas: 'jadwal_hari_ini_belum_diukur' },
   admin: { Verifikasi: 'akun_menunggu_verifikasi' },

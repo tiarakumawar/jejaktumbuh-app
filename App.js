@@ -4,7 +4,7 @@
 // - orang tua: Beranda, Anakku, Fasilitas, Agenda, Akun
 // - petugas:   Dashboard, Jadwal, Layanan, Anak, Akun
 // - dokter:    Dashboard, Home Service, Konsultasi, Pasien, Akun
-// - admin:     Dashboard, Verifikasi, Akun
+// - admin:     Dashboard, Verifikasi, Pantau, Akun
 // Badge angka di ikon tab dari GET /ringkasan-saya (RingkasanContext).
 import React from 'react';
 import { Pressable, Text, View } from 'react-native';
@@ -33,7 +33,7 @@ import {
 import { AkunScreen, EditProfilScreen, GantiPasswordScreen } from './src/screens/akun';
 import { AgendaScreen, BuatJadwalScreen, JadwalDetailScreen } from './src/screens/agenda';
 import { HomeServiceDetailScreen, PesanHomeServiceScreen } from './src/screens/homeService';
-import { BukaKonsultasiScreen, KonsultasiDetailScreen } from './src/screens/konsultasi';
+import { BayarKonsultasiScreen, BukaKonsultasiScreen, KonsultasiDetailScreen } from './src/screens/konsultasi';
 import {
   AnakDasarScreen, AnakPetugasScreen, FormLayananScreen, JadwalPetugasScreen, LayananPetugasScreen,
 } from './src/screens/petugas';
@@ -41,6 +41,7 @@ import { HomeDokterScreen, KonsulDokterScreen, PasienScreen } from './src/screen
 import { FormJamScreen, JamLayananScreen, JamPraktikScreen, ProfilDokterScreen } from './src/screens/jamPraktik';
 import { DashboardAdminScreen, DashboardDokterScreen, DashboardPetugasScreen } from './src/screens/dashboard';
 import { VerifikasiScreen } from './src/screens/admin';
+import { PantauFaskesScreen, PantauScreen, RincianAdminScreen } from './src/screens/pantau';
 import { labelBadge } from './src/utils/ringkasan';
 import { Icon } from './src/components/icons';
 import { Badge, C, F, Loading, TAB_BAR, posisiTabBar, s } from './src/components/ui';
@@ -61,6 +62,7 @@ const TAB = {
   DashboardAdmin: { label: 'Dashboard', icon: 'chart', warna: C.blue, component: DashboardAdminScreen },
   // admin
   Verifikasi: { label: 'Verifikasi', icon: 'check', warna: C.green, component: VerifikasiScreen },
+  Pantau: { label: 'Pantau', icon: 'eye', warna: C.orange, component: PantauScreen },
   // petugas
   JadwalPetugas: { label: 'Jadwal', icon: 'calendar', warna: C.blue, component: JadwalPetugasScreen },
   LayananPetugas: { label: 'Layanan', icon: 'activity', warna: C.green, component: LayananPetugasScreen },
@@ -80,7 +82,7 @@ const TAB_PERAN = {
   belum_aktif: ['StatusAkun', 'Akun'],
   petugas: ['DashboardPetugas', 'JadwalPetugas', 'LayananPetugas', 'AnakPetugas', 'Akun'],
   dokter: ['DashboardDokter', 'HomeDokter', 'KonsulDokter', 'Pasien', 'Akun'],
-  admin: ['DashboardAdmin', 'Verifikasi', 'Akun'],
+  admin: ['DashboardAdmin', 'Verifikasi', 'Pantau', 'Akun'],
 };
 
 // Bottom nav melayang: tab aktif berupa pil kuning berisi ikon + label,
@@ -168,6 +170,9 @@ function Root() {
           <Stack.Screen name="HomeServiceDetail" component={HomeServiceDetailScreen} />
           <Stack.Screen name="BukaKonsultasi" component={BukaKonsultasiScreen} />
           <Stack.Screen name="KonsultasiDetail" component={KonsultasiDetailScreen} />
+          <Stack.Screen name="BayarKonsultasi" component={BayarKonsultasiScreen} />
+          <Stack.Screen name="PantauFaskes" component={PantauFaskesScreen} />
+          <Stack.Screen name="RincianAdmin" component={RincianAdminScreen} />
           <Stack.Screen name="FormLayanan" component={FormLayananScreen} />
           <Stack.Screen name="AnakDasar" component={AnakDasarScreen} />
           <Stack.Screen name="JamPraktik" component={JamPraktikScreen} />

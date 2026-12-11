@@ -12,9 +12,10 @@ import {
   aksiDokterHome, bisaBatalHome, bisaBayarHome, infoStatus, METODE_BAYAR, STATUS_BAYAR, STATUS_HOME,
 } from '../utils/status';
 import { Icon } from '../components/icons';
-import { AppBar, Button, C, Card, Chip, Empty, ErrorBox, F, Field, IconBox, InfoBox, Loading, Screen, s, useIsiTab } from '../components/ui';
+import { AppBar, Button, C, Card, Chip, Empty, ErrorBox, Field, IconBox, InfoBox, Loading, Screen, s, useIsiTab } from '../components/ui';
 import { BarisInfo, FormShell, KartuRingkasan, PesanForm, PilihAnak, useMuatFokus } from '../components/formulir';
 import { LembarAksi } from '../components/lembarAksi';
+import { BayarSimulasi } from '../components/bayarSimulasi';
 import { PilihDokter, PilihSlot } from '../components/pilihDokter';
 import { idDokter, labelTanggal, teksBiayaDokter, utcKeWib } from '../utils/dokter';
 
@@ -169,36 +170,6 @@ export function PesanHomeServiceScreen({ navigation, route }) {
   );
 }
 
-// Pembayaran simulasi untuk orang tua
-function BayarSimulasi({ h, onBayar, proses }) {
-  const [metode, setMetode] = useState('');
-  const [err, setErr] = useState('');
-  function bayar() {
-    if (!metode) { setErr('Pilih metode pembayaran.'); return; }
-    Alert.alert('Konfirmasi pembayaran (simulasi)',
-      `Bayar ${rupiah(h.fee)} dengan ${METODE_BAYAR[metode]}? Ini hanya simulasi, tidak ada uang sungguhan.`, [
-        { text: 'Batal', style: 'cancel' },
-        { text: 'Bayar', onPress: () => onBayar(metode) },
-      ]);
-  }
-  return (
-    <Card style={{ padding: 18 }}>
-      <Text style={s.h3}>Pembayaran</Text>
-      <InfoBox tone="blue" style={{ marginTop: 12 }}
-        text="SIMULASI: tidak ada uang sungguhan yang dipindahkan. Kamu tidak perlu dan tidak akan diminta memasukkan nomor kartu atau rekening." />
-      <Text style={[s.body, { marginBottom: 10 }]}>Biaya kunjungan: <Text style={{ fontFamily: F.bold }}>{rupiah(h.fee)}</Text></Text>
-      <Text style={s.label}>Pilih metode</Text>
-      <View style={{ gap: 8, marginBottom: 6 }}>
-        {Object.entries(METODE_BAYAR).map(([k, v]) => (
-          <Chip besar key={k} label={v} active={metode === k} onPress={() => { setMetode(k); setErr(''); }} style={{ alignSelf: 'stretch' }} />
-        ))}
-      </View>
-      {err ? <Text style={s.error}>{err}</Text> : null}
-      <Button title="Bayar (Simulasi)" onPress={bayar} loading={proses} style={{ marginTop: 12 }} />
-    </Card>
-  );
-}
-
 // ---------- Detail pesanan (orang tua dan dokter) ----------
 export function HomeServiceDetailScreen({ navigation, route }) {
   const { auth, role } = useAuth();
@@ -291,7 +262,7 @@ export function HomeServiceDetailScreen({ navigation, route }) {
 
             {/* Orang tua */}
             {role === 'orang_tua' && bisaBayarHome(h) ? (
-              <BayarSimulasi h={h} proses={proses === 'bayar'}
+              <BayarSimulasi jumlah={h.fee} labelBiaya="Biaya kunjungan" proses={proses === 'bayar'}
                 onBayar={(m) => jalankan('bayar', () => Api.payHomeVisit(auth.token, id, m))} />
             ) : null}
             {role === 'orang_tua' && bisaBatalHome(h) ? (

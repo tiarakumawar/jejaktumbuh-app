@@ -36,21 +36,21 @@ export function validasiAlasanTolak(alasan) {
   return '';
 }
 
-// Kartu angka ringkas di dashboard admin dari GET /admin/ringkasan (atau `angka` dari /ringkasan-saya peran admin),
-// dikelompokkan "Pengguna" dan "Aktivitas". Tiap kelompok memakai dua warna pastel berselang. Hanya angka.
+// Kartu angka di dashboard admin dari `angka` /ringkasan-saya peran admin (isi sama dengan GET /admin/ringkasan),
+// dikelompokkan "Pengguna" dan "Aktivitas", tiga kartu per kelompok, dua warna pastel berselang per kelompok.
+// Tanpa keterangan tambahan di kartu: rinciannya di layar Rincian (rincianAngkaAdmin). Anak dan pengukuran
+// tampil di layar Pantau.
 export const WARNA_GRUP = { pengguna: ['blue', 'green'], aktivitas: ['yellow', 'orange'] };
+const n = (x) => (typeof x === 'number' && Number.isFinite(x) ? x : 0);
 export function kartuAngkaAdmin(r) {
   const p = r?.pengguna || {};
-  const n = (x) => (typeof x === 'number' && Number.isFinite(x) ? x : 0);
   const daftar = [
     { grup: 'pengguna', kunci: 'orang_tua', label: 'Orang tua', angka: n(p.orang_tua?.total), icon: 'user' },
-    { grup: 'pengguna', kunci: 'dokter', label: 'Dokter aktif', angka: n(p.dokter?.aktif), sub: `dari ${n(p.dokter?.total)} akun`, icon: 'heart' },
-    { grup: 'pengguna', kunci: 'petugas', label: 'Petugas aktif', angka: n(p.petugas?.aktif), sub: `dari ${n(p.petugas?.total)} akun`, icon: 'puskesmas' },
-    { grup: 'aktivitas', kunci: 'anak', label: 'Anak', angka: n(r?.anak), icon: 'baby' },
-    { grup: 'aktivitas', kunci: 'pengukuran', label: 'Pengukuran', angka: n(r?.pengukuran), icon: 'ruler' },
-    { grup: 'aktivitas', kunci: 'jadwal', label: 'Jadwal bulan ini', angka: n(r?.jadwal_bulan_ini?.total), sub: `${n(r?.jadwal_bulan_ini?.wajib)} wajib`, icon: 'calendar' },
-    { grup: 'aktivitas', kunci: 'konsultasi', label: 'Konsultasi', angka: n(r?.konsultasi?.total), sub: `${n(r?.konsultasi?.terbuka)} terbuka`, icon: 'mail' },
-    { grup: 'aktivitas', kunci: 'home', label: 'Dokter ke rumah', angka: n(r?.pesanan_home_service?.total), sub: `${n(r?.pesanan_home_service?.menunggu)} menunggu`, icon: 'home' },
+    { grup: 'pengguna', kunci: 'dokter', label: 'Dokter aktif', angka: n(p.dokter?.aktif), icon: 'heart' },
+    { grup: 'pengguna', kunci: 'petugas', label: 'Petugas aktif', angka: n(p.petugas?.aktif), icon: 'puskesmas' },
+    { grup: 'aktivitas', kunci: 'konsultasi', label: 'Konsultasi', angka: n(r?.konsultasi?.total), icon: 'mail' },
+    { grup: 'aktivitas', kunci: 'home', label: 'Dokter ke rumah', angka: n(r?.pesanan_home_service?.total), icon: 'home' },
+    { grup: 'aktivitas', kunci: 'jadwal', label: 'Jadwal bulan ini', angka: n(r?.jadwal_bulan_ini?.total), icon: 'calendar' },
   ];
   const urutan = { pengguna: 0, aktivitas: 0 };
   return daftar.map((k) => ({ ...k, tone: WARNA_GRUP[k.grup][urutan[k.grup]++ % 2] }));
@@ -61,4 +61,41 @@ export function grupAngkaAdmin(r) {
   const semua = kartuAngkaAdmin(r);
   return [['pengguna', 'Pengguna'], ['aktivitas', 'Aktivitas']]
     .map(([grup, judul]) => ({ grup, judul, kartu: semua.filter((k) => k.grup === grup) }));
+}
+
+// Layar rincian satu kartu: { judul, angka, label, baris: [[label, angka]], tujuan }
+// tujuan: { layar: 'Verifikasi' } | { layar: 'Pantau', jenis } | null (orang tua tidak punya daftar untuk admin)
+const BARIS_AKUN = [['aktif', 'Aktif'], ['menunggu_verifikasi', 'Menunggu verifikasi'], ['ditolak', 'Ditolak']];
+export function rincianAngkaAdmin(kunci, r) {
+  const p = r?.pengguna || {};
+  const akun = (peran, judul, label, tujuan) => ({
+    judul, label, angka: n(peran === 'orang_tua' ? p[peran]?.total : p[peran]?.aktif),
+    baris: [...BARIS_AKUN.map(([k, l]) => [l, n(p[peran]?.[k])]), ['Total akun', n(p[peran]?.total)]], tujuan,
+  });
+  const k = r?.konsultasi || {};
+  const h = r?.pesanan_home_service || {};
+  const j = r?.jadwal_bulan_ini || {};
+  switch (kunci) {
+    case 'orang_tua': return akun('orang_tua', 'Akun orang tua', 'akun orang tua', null);
+    case 'dokter': return akun('dokter', 'Akun dokter', 'dokter aktif', { layar: 'Verifikasi', teks: 'Buka verifikasi akun' });
+    case 'petugas': return akun('petugas', 'Akun petugas faskes', 'petugas aktif', { layar: 'Verifikasi', teks: 'Buka verifikasi akun' });
+    case 'konsultasi': return {
+      judul: 'Konsultasi', label: 'konsultasi', angka: n(k.total),
+      baris: [['Menunggu bayar', n(k.menunggu_bayar)], ['Menunggu dokter', n(k.terbuka)], ['Ditangani dokter', n(k.ditangani)],
+        ['Ditutup', n(k.ditutup)], ['Dibatalkan', n(k.dibatalkan)]],
+      tujuan: { layar: 'Pantau', jenis: 'konsultasi', teks: 'Lihat daftar konsultasi' },
+    };
+    case 'home': return {
+      judul: 'Dokter ke rumah', label: 'pesanan', angka: n(h.total),
+      baris: [['Menunggu dokter', n(h.menunggu)], ['Diterima dokter', n(h.diterima)], ['Selesai', n(h.selesai)],
+        ['Ditolak', n(h.ditolak)], ['Dibatalkan', n(h.dibatalkan)]],
+      tujuan: { layar: 'Pantau', jenis: 'kunjungan', teks: 'Lihat daftar kunjungan' },
+    };
+    case 'jadwal': return {
+      judul: 'Jadwal bulan ini', label: `jadwal${j.bulan ? ` (${j.bulan})` : ''}`, angka: n(j.total),
+      baris: [['Jadwal wajib', n(j.wajib)], ['Jadwal tambahan', Math.max(0, n(j.total) - n(j.wajib))]],
+      tujuan: { layar: 'Pantau', jenis: 'jadwal', teks: 'Lihat daftar jadwal' },
+    };
+    default: return null;
+  }
 }

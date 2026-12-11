@@ -423,6 +423,18 @@ export function verifikasiAkun(token, id, { status, alasan }) {
 }
 
 // ---------- Konsultasi ----------
+// ---------- Pemantauan admin (kontrak 1.6.0, hanya baca, tanpa data kesehatan) ----------
+// path dan query dari utils/pantau.js (pathPantau). Respons utuh: { page, perPage, totalItems, totalPages, items }.
+export function getPantau(token, pathDanQuery) {
+  return own(pathDanQuery, { token });
+}
+export function getAdminFaskes(token, page = 1) {
+  return own(`/admin/faskes?page=${page}&perPage=100`, { token });
+}
+export function getAdminFaskesDetail(token, id) {
+  return own(`/admin/faskes/${q(id)}`, { token });
+}
+
 export function getConsultations(token) {
   return daftar('/consultations?sort=-updated&perPage=200', { token });
 }
@@ -438,6 +450,15 @@ export function createConsultation(token, { childId, doctorId, topic, question }
 
 export function closeConsultation(token, id) {
   return own(`/consultations/${id}`, { method: 'PATCH', token, body: { status: 'ditutup' } });
+}
+
+// Kontrak 1.5.1: bayar (simulasi) dan batalkan, hanya orang tua pemilik selama status menunggu_bayar.
+// fee dan paid_at diisi server; jangan dikirim.
+export function payConsultation(token, id, method) {
+  return own(`/consultations/${id}`, { method: 'PATCH', token, body: { payment_method: method, payment_status: 'lunas' } });
+}
+export function cancelConsultation(token, id) {
+  return own(`/consultations/${id}`, { method: 'PATCH', token, body: { status: 'dibatalkan' } });
 }
 
 export function getConsultationMessages(token, consultationId) {

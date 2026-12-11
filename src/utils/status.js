@@ -24,9 +24,11 @@ export const STATUS_BAYAR = {
 };
 
 export const STATUS_KONSUL = {
+  menunggu_bayar: { label: 'Belum dikirim', tone: 'orange' },
   terbuka: { label: 'Menunggu dokter', tone: 'yellow' },
   ditangani: { label: 'Ditangani dokter', tone: 'green' },
   ditutup: { label: 'Ditutup', tone: 'blue' },
+  dibatalkan: { label: 'Dibatalkan', tone: 'red' },
 };
 
 export const METODE_BAYAR = {
@@ -78,8 +80,10 @@ export function aksiDokterHome(h, dokterId) {
 // Konsultasi masih bisa dibalas oleh orang tua pemilik atau dokter yang dipilih.
 // Kontrak 1.4.0+: `doctor` diisi sejak konsultasi dibuka, jadi konsultasi terbuka yang ditujukan ke dokter ini
 // bisa dibalas (balasan pertama mengubah status menjadi ditangani). Konsultasi lama tanpa dokter juga bisa.
+// Kontrak 1.5.1: konsultasi menunggu_bayar dan dibatalkan tidak bisa dibalas siapa pun.
+const KONSUL_AKTIF = ['terbuka', 'ditangani'];
 export function bisaBalasKonsul(k, role, userId) {
-  if (!k || k.status === 'ditutup') return false;
+  if (!k || !KONSUL_AKTIF.includes(k.status)) return false;
   if (role === 'orang_tua') return true;
   if (role === 'dokter') return k.status === 'terbuka' ? (!k.doctor || k.doctor === userId) : k.doctor === userId;
   return false;
@@ -87,7 +91,7 @@ export function bisaBalasKonsul(k, role, userId) {
 
 // Yang boleh menutup: orang tua pemilik atau dokter penangan
 export function bisaTutupKonsul(k, role, userId) {
-  if (!k || k.status === 'ditutup') return false;
+  if (!k || !KONSUL_AKTIF.includes(k.status)) return false;
   if (role === 'orang_tua') return true;
   return role === 'dokter' && k.doctor === userId;
 }

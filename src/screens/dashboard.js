@@ -12,6 +12,7 @@ import { useRingkasan, useSaatAktif } from '../context/RingkasanContext';
 import { pesanUntukPengguna } from '../utils/pesanError';
 import { jadwalHariIni, kunjunganHariIni, statusKonsulDokter } from '../utils/dashboard';
 import { grupAngkaAdmin } from '../utils/admin';
+import { ringkasFaskes } from '../utils/pantau';
 import { STATUS_HOME, STATUS_JADWAL, infoStatus } from '../utils/status';
 import { Icon } from '../components/icons';
 import { MaskotHidup, useAngkaNaik } from '../components/gerak';
@@ -112,6 +113,58 @@ function GridAngka({ item, fokusKe, kolom = 2, style }) {
         </View>
       ))}
     </View>
+  );
+}
+
+// Kartu angka admin: ikon 40 px dalam lingkaran putih, angka besar, label satu baris, panah kecil di pojok
+// (setiap kartu membuka layar rincian). Tanpa keterangan tambahan di kartu.
+function KotakAngkaAdmin({ icon, tone, angka, label, onPress, fokusKe }) {
+  const n = NADA[tone] || NADA.yellow;
+  const tampil = useAngkaNaik(typeof angka === 'number' ? angka : '-', { ulang: fokusKe });
+  return (
+    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={`${label}: ${angka ?? 'memuat'}, buka rincian`}
+      style={({ pressed }) => [{
+        flex: 1, minHeight: 124, borderRadius: 20, paddingTop: 12, paddingBottom: 10, paddingHorizontal: 6,
+        backgroundColor: n.bg, alignItems: 'center', justifyContent: 'center',
+      }, pressed && { opacity: 0.85 }]}>
+      <View style={{ position: 'absolute', top: 8, right: 8 }}><Icon name="chevron-right" size={14} color={n.teks} /></View>
+      <View style={{ width: 40, height: 40, borderRadius: 20, backgroundColor: C.white, alignItems: 'center', justifyContent: 'center' }}>
+        <Icon name={icon} size={20} color={n.fg} />
+      </View>
+      <Text style={{ fontFamily: F.judul, fontSize: 26, lineHeight: 31, color: C.text, marginTop: 4 }}>{tampil}</Text>
+      <Text style={{ fontFamily: F.semibold, fontSize: 12, lineHeight: 15, color: C.text, textAlign: 'center' }} numberOfLines={1}
+        adjustsFontSizeToFit minimumFontScale={0.85}>{label}</Text>
+    </Pressable>
+  );
+}
+
+// Kartu lebar Faskes: jumlah faskes dan layanan aktif, membuka daftar faskes di Pantau
+function KartuFaskesAdmin({ data, error, onPress, fokusKe }) {
+  const faskes = useAngkaNaik(data ? data.faskes : '-', { ulang: fokusKe });
+  const layanan = useAngkaNaik(data ? data.layanan : '-', { ulang: fokusKe });
+  const n = NADA.green;
+  return (
+    <Pressable onPress={onPress} accessibilityRole="button"
+      accessibilityLabel={data ? `Faskes: ${data.faskes} faskes, ${data.layanan} layanan aktif, buka daftar faskes` : 'Faskes, buka daftar faskes'}
+      style={({ pressed }) => [s.row, { gap: 14, padding: 16, borderRadius: 20, backgroundColor: n.bg }, pressed && { opacity: 0.85 }]}>
+      <View style={{ width: 40, height: 40, borderRadius: 20, backgroundColor: C.white, alignItems: 'center', justifyContent: 'center' }}>
+        <Icon name="puskesmas" size={20} color={n.fg} />
+      </View>
+      <View style={{ flex: 1 }}>
+        <Text style={{ fontFamily: F.semibold, fontSize: 13, color: C.text }}>Faskes</Text>
+        {error && !data ? <Text style={[s.small, { color: '#4A4556' }]}>Angka faskes belum bisa dimuat. Ketuk untuk membuka daftar.</Text> : (
+          <View style={[s.row, { gap: 14, alignItems: 'baseline', flexWrap: 'wrap' }]}>
+            <Text style={{ fontFamily: F.judul, fontSize: 24, lineHeight: 30, color: C.text }}>
+              {faskes}<Text style={{ fontFamily: F.regular, fontSize: 12, color: '#4A4556' }}> faskes</Text>
+            </Text>
+            <Text style={{ fontFamily: F.judul, fontSize: 24, lineHeight: 30, color: C.text }}>
+              {layanan}<Text style={{ fontFamily: F.regular, fontSize: 12, color: '#4A4556' }}> layanan aktif</Text>
+            </Text>
+          </View>
+        )}
+      </View>
+      <Icon name="chevron-right" size={18} color={n.teks} />
+    </Pressable>
   );
 }
 
@@ -311,10 +364,21 @@ export function DashboardAdminScreen({ navigation }) {
   const isiTab = useIsiTab();
   const { auth } = useAuth();
   const { ringkasan } = useRingkasan();
-  const { segar, segarkan, fokusKe } = useDashboard(null);
+  // Kartu Faskes: jumlah faskes dan layanan aktif dari GET /admin/faskes (semua halaman, maks. 10 halaman x 100)
+  const fn = useCallback(async () => {
+    const halaman = [];
+    let page = 1;
+    do {
+      halaman.push(await Api.getAdminFaskes(auth.token, page));
+      page += 1;
+    } while (page <= (Number(halaman[halaman.length - 1]?.totalPages) || 1) && page <= 10);
+    return ringkasFaskes(halaman);
+  }, [auth.token]);
+  const { data: faskes, error: errorFaskes, segar, segarkan, fokusKe } = useDashboard(fn);
   const menunggu = angkaDari(ringkasan, 'akun_menunggu_verifikasi');
   const grup = grupAngkaAdmin(ringkasan?.angka).map((g) => ({ ...g, kartu: g.kartu.map((k) => ({ ...k, angka: ringkasan ? k.angka : null })) }));
   const jarakBawah = useJarakBawahTab();
+  const rincian = (k) => navigation.navigate('RincianAdmin', { kunci: k.kunci, icon: k.icon, tone: k.tone });
 
   return (
     <Screen>
@@ -335,13 +399,21 @@ export function DashboardAdminScreen({ navigation }) {
         </KartuSambut>
 
         {grup.map((g) => (
-          <View key={g.grup}>
-            <Text style={{ fontFamily: F.judulSemi, fontSize: 15, color: C.text, marginBottom: 8 }}>{g.judul}</Text>
-            <GridAngka fokusKe={fokusKe} item={g.kartu} kolom={3} style={{ marginBottom: 16 }} />
+          <View key={g.grup} style={{ marginTop: 8, marginBottom: 16 }}>
+            <Text style={{ fontFamily: F.judulSemi, fontSize: 15, color: C.text, marginBottom: 10 }}>{g.judul}</Text>
+            <View style={{ flexDirection: 'row', gap: 10 }}>
+              {g.kartu.map((k) => <KotakAngkaAdmin key={k.kunci} {...k} fokusKe={fokusKe} onPress={() => rincian(k)} />)}
+            </View>
           </View>
         ))}
+
+        <View style={{ marginTop: 8, marginBottom: 24 }}>
+          <KartuFaskesAdmin data={faskes} error={errorFaskes} fokusKe={fokusKe}
+            onPress={() => navigation.navigate('Pantau', { jenis: 'faskes', ke: Date.now() })} />
+        </View>
+
         <Text style={{ fontFamily: F.regular, fontSize: 11, lineHeight: 15, color: C.muted, textAlign: 'center' }}>
-          Hanya angka. Admin tidak melihat data anak, pengukuran, atau isi konsultasi.
+          Hanya angka. Admin tidak melihat data kesehatan anak atau isi konsultasi.
         </Text>
       </ScrollView>
     </Screen>

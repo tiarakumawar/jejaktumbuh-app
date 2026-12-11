@@ -66,6 +66,12 @@ Catatan perilaku:
   (`BADGE_TAB` di `src/utils/ringkasan.js`), menu Konsultasi Beranda, chip Konsultasi di Agenda, judul Jadwal terdekat,
   dan kartu Faskes di Profil Anak. Membuka konsultasi memanggil `POST /consultations/{id}/dibaca`; kartu Faskes menandai
   pengajuan yang ditolak lewat `POST /facility-links/{id}/dibaca`.
+- Konsultasi berbayar (kontrak 1.5.1): ringkasan sebelum kirim, lalu langkah bayar simulasi (`BayarSimulasi` di
+  `src/components/bayarSimulasi.js`, dipakai juga Dokter ke Rumah) di layar `BayarKonsultasi`. Biaya 0 langsung terkirim.
+  Aturan langkah dan badge pembayaran ada di `src/utils/konsulBayar.js`. Konsultasi menunggu bayar ikut badge Konsultasi
+  orang tua (dihitung dari daftar konsultasi, karena `/ringkasan-saya` tidak memuatnya).
+- Tab Pantau admin (kontrak 1.6.0): `/admin/pantau/*` dan `/admin/faskes`, hanya baca dan tanpa data kesehatan.
+  Saringan, label status, dan isi kartu ada di `src/utils/pantau.js`.
 - Aksi dengan catatan atau alasan (petugas: status jadwal dan tolak pengajuan; dokter: tolak dan selesaikan pesanan;
   admin: tolak akun) memakai `LembarAksi` di `src/components/lembarAksi.js`: kolom catatan selalu di atas tombol, isi
   digulir ke kolom yang diketik, dan keyboard tidak menutupi kolom (`KeyboardAvoidingView` padding di iOS dan Android,

@@ -7,6 +7,7 @@ import * as Api from '../services/ApiService';
 import { useAuth } from '../context/AuthContext';
 import { useAnak } from '../context/AnakContext';
 import { useRingkasan } from '../context/RingkasanContext';
+import { KONSUL_ORANG_TUA } from '../utils/ringkasan';
 import { PESAN, pesanUntukPengguna } from '../utils/pesanError';
 import { dariServer, formatTanggal, formatTanggalJam, teksWaktuServer } from '../utils/waktu';
 import { teksBiaya } from '../utils/fasilitas';
@@ -36,7 +37,7 @@ import { DaftarKonsultasi } from './konsultasi';
 
 const BAGIAN = Object.entries(BAGIAN_AGENDA).map(([k, v]) => [k, v.judul]);
 // Badge di chip bagian: konsultasi dengan balasan dokter yang belum dibaca (kontrak 1.5.0)
-const BADGE_BAGIAN = { konsul: 'konsultasi_belum_dibaca' };
+const BADGE_BAGIAN = { konsul: KONSUL_ORANG_TUA }; // balasan belum dibaca + menunggu bayar
 
 // ---------- Tab Agenda ----------
 // Tiap bagian punya tombol berlabel sesuai isinya dan keterangan singkat apa yang bisa dilakukan.

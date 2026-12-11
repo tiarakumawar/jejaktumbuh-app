@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { angkaRingkasan, badgeTab, labelBadge } from '../src/utils/ringkasan.js';
-import { aksiVerifikasi, grupAngkaAdmin, kartuAngkaAdmin, susunVerifikasi, validasiAlasanTolak } from '../src/utils/admin.js';
+import { angkaRingkasan, badgeTab, KONSUL_ORANG_TUA, labelBadge } from '../src/utils/ringkasan.js';
+import { aksiVerifikasi, grupAngkaAdmin, kartuAngkaAdmin, rincianAngkaAdmin, susunVerifikasi, validasiAlasanTolak } from '../src/utils/admin.js';
 import { bodyDaftar, hitungHuruf, spesialisasiDari, validasiPeran, validasiSpesialisasi } from '../src/utils/akunPeran.js';
 import { jadwalHariIni, kunjunganHariIni, statusKonsulDokter } from '../src/utils/dashboard.js';
 import { ditolakBelumDilihat, keadaanFaskes } from '../src/utils/faskesAnak.js';
@@ -76,29 +76,55 @@ test('alasan penolakan wajib dan maksimal 300 karakter', () => {
   assert.equal(validasiAlasanTolak('a'.repeat(300)), '');
 });
 
-test('kartu angka admin dari ringkasan', () => {
+test('kartu angka admin dari ringkasan, tanpa keterangan tambahan', () => {
   const k = Object.fromEntries(kartuAngkaAdmin(ADMIN.angka).map((x) => [x.kunci, x]));
   assert.equal(k.orang_tua.angka, 3);
   assert.equal(k.dokter.angka, 2);
-  assert.equal(k.dokter.sub, 'dari 3 akun');
   assert.equal(k.jadwal.angka, 4);
-  assert.equal(k.jadwal.sub, '2 wajib');
-  assert.equal(k.konsultasi.sub, '2 terbuka');
+  assert.equal(k.konsultasi.angka, 3);
   assert.equal(k.home.angka, 3);
+  assert.ok(Object.values(k).every((x) => !('sub' in x)));
+  // Anak dan pengukuran pindah ke layar Pantau
+  assert.equal(k.anak, undefined);
+  assert.equal(k.pengukuran, undefined);
   // Ringkasan kosong: semua 0, tidak error
   assert.ok(kartuAngkaAdmin(null).every((x) => x.angka === 0));
 });
 
-test('kartu admin dikelompokkan Pengguna dan Aktivitas dengan dua warna berselang', () => {
+test('kartu admin: Pengguna dan Aktivitas masing-masing 3 kartu, dua warna berselang', () => {
   const g = grupAngkaAdmin(ADMIN.angka);
   assert.deepEqual(g.map((x) => [x.judul, x.kartu.map((k) => k.kunci)]), [
     ['Pengguna', ['orang_tua', 'dokter', 'petugas']],
-    ['Aktivitas', ['anak', 'pengukuran', 'jadwal', 'konsultasi', 'home']],
+    ['Aktivitas', ['konsultasi', 'home', 'jadwal']],
   ]);
   assert.deepEqual(g[0].kartu.map((k) => k.tone), ['blue', 'green', 'blue']);
-  assert.deepEqual(g[1].kartu.map((k) => k.tone), ['yellow', 'orange', 'yellow', 'orange', 'yellow']);
+  assert.deepEqual(g[1].kartu.map((k) => k.tone), ['yellow', 'orange', 'yellow']);
   // Label muat satu baris di kartu sepertiga lebar layar 360 (sekitar 16 karakter)
   assert.ok(kartuAngkaAdmin(ADMIN.angka).every((k) => k.label.length <= 16));
+});
+
+test('rincian kartu admin: angka per status dan layar tujuan', () => {
+  const d = rincianAngkaAdmin('dokter', ADMIN.angka);
+  assert.equal(d.angka, 2);
+  assert.deepEqual(d.baris, [['Aktif', 2], ['Menunggu verifikasi', 1], ['Ditolak', 0], ['Total akun', 3]]);
+  assert.equal(d.tujuan.layar, 'Verifikasi');
+  assert.equal(rincianAngkaAdmin('orang_tua', ADMIN.angka).tujuan, null);
+  const k = rincianAngkaAdmin('konsultasi', { konsultasi: { menunggu_bayar: 1, terbuka: 2, ditangani: 0, ditutup: 1, dibatalkan: 1, total: 5 } });
+  assert.equal(k.angka, 5);
+  assert.deepEqual(k.baris[0], ['Menunggu bayar', 1]);
+  assert.deepEqual(k.tujuan, { layar: 'Pantau', jenis: 'konsultasi', teks: 'Lihat daftar konsultasi' });
+  assert.equal(rincianAngkaAdmin('home', ADMIN.angka).tujuan.jenis, 'kunjungan');
+  assert.deepEqual(rincianAngkaAdmin('jadwal', ADMIN.angka).baris, [['Jadwal wajib', 2], ['Jadwal tambahan', 2]]);
+  assert.equal(rincianAngkaAdmin('lain', ADMIN.angka), null);
+  assert.equal(rincianAngkaAdmin('konsultasi', null).angka, 0);
+});
+
+test('badge konsultasi orang tua: balasan belum dibaca + menunggu bayar (dihitung aplikasi)', () => {
+  const r = { ...ORTU, lokal: { konsultasi_menunggu_bayar: 2 } };
+  assert.deepEqual(badgeTab('orang_tua', r), { Agenda: 5, Anakku: 0 });
+  assert.equal(angkaRingkasan(r, KONSUL_ORANG_TUA), 5);
+  // Angka server tidak tertimpa angka lokal dengan nama sama
+  assert.equal(angkaRingkasan({ angka: { x: 1 }, lokal: { x: 9 } }, 'x'), 1);
 });
 
 test('spesialisasi dokter: chip, Lainnya minimal 3 huruf (angka dan tanda baca tidak dihitung)', () => {

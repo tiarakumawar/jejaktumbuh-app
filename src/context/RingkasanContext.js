@@ -7,6 +7,7 @@ import { AppState } from 'react-native';
 import * as Api from '../services/ApiService';
 import { useAuth } from './AuthContext';
 import { angkaRingkasan, badgeTab } from '../utils/ringkasan';
+import { hitungMenungguBayar } from '../utils/konsulBayar';
 
 const RingkasanContext = createContext(null);
 const JEDA_MIN_MS = 3000;
@@ -40,15 +41,21 @@ export function RingkasanProvider({ children }) {
     terakhir.current = Date.now();
     const ke = ++urutan.current;
     try {
-      const r = await Api.getRingkasanSaya(token);
-      if (ke === urutan.current) setData(r);
-      return r;
+      // Orang tua: /ringkasan-saya tidak menghitung konsultasi menunggu bayar, jadi dihitung dari daftar
+      // konsultasinya sendiri (gagal memuat daftar: dianggap 0, badge lain tetap tampil).
+      const [r, konsul] = await Promise.all([
+        Api.getRingkasanSaya(token),
+        role === 'orang_tua' ? Api.getConsultations(token).catch(() => null) : null,
+      ]);
+      const hasil = role === 'orang_tua' ? { ...r, lokal: { konsultasi_menunggu_bayar: hitungMenungguBayar(konsul) } } : r;
+      if (ke === urutan.current) setData(hasil);
+      return hasil;
     } catch (e) {
       // Gagal memuat angka tidak mengganggu layar lain: badge tetap memakai angka terakhir
       console.log('ringkasan-saya gagal:', e.status || '', e.kode || '');
       return null;
     }
-  }, [aktif, token]);
+  }, [aktif, token, role]);
 
   // Ganti akun atau keluar: kosongkan angka lama, lalu muat untuk akun baru
   const idAkun = auth?.user?.id;
