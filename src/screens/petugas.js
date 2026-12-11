@@ -1,8 +1,8 @@
-// Layar untuk akun petugas fasilitas: jadwal di fasilitasnya, layanan fasilitasnya, dan data dasar anak
-// yang punya jadwal di fasilitasnya (hanya-baca). Petugas tidak melihat menu anak orang tua, riwayat jajan,
+// Layar untuk akun petugas fasilitas: jadwal di fasilitasnya, layanan dan jam layanan fasilitasnya, pengajuan
+// penghubungan anak (terima / tolak), dan data dasar anak yang terhubung atau punya jadwal di fasilitasnya. Petugas tidak melihat menu anak orang tua, riwayat jajan,
 // home service, atau konsultasi.
 import React, { useCallback, useState } from 'react';
-import { Alert, FlatList, RefreshControl, Text, View } from 'react-native';
+import { Alert, FlatList, Modal, Pressable, RefreshControl, Text, View } from 'react-native';
 import * as Api from '../services/ApiService';
 import { useAuth } from '../context/AuthContext';
 import { pesanUntukPengguna } from '../utils/pesanError';
@@ -11,7 +11,7 @@ import { STATUS_JADWAL } from '../utils/status';
 import { teksTanggalServer } from '../utils/waktu';
 import { Icon } from '../components/icons';
 import {
-  AppBar, Avatar, Button, C, Card, Empty, ErrorBox, Field, IconBox, InfoBox, Loading, Screen, TombolLabel, s,
+  AppBar, Avatar, Button, C, Card, Empty, ErrorBox, Field, IconBox, InfoBox, Loading, Screen, TombolIkon, TombolLabel, s,
   useIsiTab,
 } from '../components/ui';
 import { BarisInfo, FormShell, PesanForm, PilihBagian, useMuatFokus } from '../components/formulir';
@@ -100,14 +100,17 @@ export function LayananPetugasScreen({ navigation }) {
             : <Empty icon="activity" text="Belum ada layanan. Tambahkan layanan yang tersedia di fasilitasmu."
               action="Tambah Layanan" onAction={() => navigation.navigate('FormLayanan')} />}
         renderItem={({ item }) => (
-          <Card onPress={() => navigation.navigate('FormLayanan', { layanan: item })} style={[s.row, { gap: 12, padding: 14 }]}>
+          // Ketuk kartu: atur jam layanan (sumber slot). Ikon pensil: ubah nama dan biaya layanan.
+          <Card onPress={() => navigation.navigate('JamLayanan', { layanan: item })} style={[s.row, { gap: 12, padding: 14 }]}>
             <IconBox name="activity" tone="green" size={44} iconSize={20} radius={14} />
             <View style={{ flex: 1 }}>
               <Text style={s.h3}>{item.name}</Text>
-              {item.schedule ? <Text style={[s.small, { marginTop: 2 }]}>Jadwal: {item.schedule}</Text> : null}
+              {item.layanan_rutin ? <Text style={[s.small, { marginTop: 2, color: '#1B6B45' }]}>Layanan rutin pemeriksaan wajib</Text> : null}
               <Text style={[s.small, { marginTop: 2 }]}>Biaya: {teksBiaya(item.fee)}</Text>
+              <Text style={[s.link, { marginTop: 4, fontSize: 13 }]}>Atur jam layanan</Text>
             </View>
-            <Icon name="edit" size={18} color={C.muted} />
+            <TombolIkon icon="edit" size={34} warna={C.bg} label={`Ubah layanan ${item.name}`}
+              onPress={() => navigation.navigate('FormLayanan', { layanan: item })} />
           </Card>
         )}
       />
@@ -181,33 +184,129 @@ export function FormLayananScreen({ navigation, route }) {
         error={errors.fee} placeholder="0" hint="Kosongkan atau isi 0 kalau gratis atau belum dicantumkan." />
       <PesanForm teks={serverError} />
       <Button title="Simpan" onPress={simpan} loading={loading === 'simpan'} disabled={Boolean(loading)} />
+      {lama ? (
+        <Button title="Atur jam layanan" variant="secondary" onPress={() => navigation.navigate('JamLayanan', { layanan: lama })} style={{ marginTop: 12 }} />
+      ) : null}
       {lama ? <Button title="Hapus Layanan" variant="danger" onPress={hapus} loading={loading === 'hapus'} style={{ marginTop: 12 }} /> : null}
     </FormShell>
   );
 }
 
-// ---------- Tab Anak (data dasar, hanya-baca) ----------
+// ---------- Tab Anak: pengajuan penghubungan (terima / tolak) dan anak terhubung ----------
+// Pengajuan dari GET /facility-links?filter=status='menunggu' (petugas melihat nama, jenis kelamin, usia).
+// Anak terhubung dan anak yang punya jadwal di fasilitas ini dari GET /children (data dasar, hanya-baca).
+function LembarTolak({ link, onTutup, onKirim }) {
+  const [alasan, setAlasan] = useState('');
+  const [galat, setGalat] = useState('');
+  const [proses, setProses] = useState(false);
+  async function kirim() {
+    if (alasan.trim().length < 3) { setGalat('Tulis alasan supaya orang tua tahu, misalnya alamat di luar wilayah kerja.'); return; }
+    setProses(true);
+    setGalat('');
+    try {
+      await onKirim(alasan.trim());
+    } catch (e) {
+      setGalat(pesanUntukPengguna(e));
+      setProses(false);
+    }
+  }
+  return (
+    <Modal animationType="slide" transparent visible onRequestClose={onTutup}>
+      <View style={{ flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(43,42,53,0.35)' }}>
+        <View style={{ backgroundColor: C.white, borderTopLeftRadius: 32, borderTopRightRadius: 32, padding: 20, paddingBottom: 28 }}>
+          <View style={[s.row, { justifyContent: 'space-between', marginBottom: 8 }]}>
+            <Text style={s.h2}>Tolak pengajuan {link.child_name}</Text>
+            <Pressable onPress={onTutup} hitSlop={10} accessibilityRole="button" accessibilityLabel="Tutup">
+              <Icon name="x" size={24} color={C.text} />
+            </Pressable>
+          </View>
+          <Field label="Alasan penolakan" icon="edit" value={alasan} onChangeText={(x) => { setAlasan(x); setGalat(''); }} multiline maxLength={500}
+            error={galat} placeholder="Contoh: alamat anak di luar wilayah kerja puskesmas" />
+          <Button title="Tolak pengajuan" variant="danger" onPress={kirim} loading={proses} />
+        </View>
+      </View>
+    </Modal>
+  );
+}
+
+const BAGIAN_ANAK = [['pengajuan', 'Pengajuan'], ['terhubung', 'Anak']];
+
 export function AnakPetugasScreen({ navigation }) {
   const isiTab = useIsiTab(); // jarak bawah setinggi tab bar
   const { auth } = useAuth();
-  const fn = useCallback(() => Api.getChildren(auth.token), [auth.token]);
-  const { data, error, refreshing, reload } = useMuatFokus(fn);
+  const [bagian, setBagian] = useState('pengajuan');
+  const [tolak, setTolak] = useState(null);
+  const [proses, setProses] = useState('');
+  const fn = useCallback(async () => {
+    const [links, anak] = await Promise.all([
+      Api.getFacilityLinks(auth.token, { status: 'menunggu' }),
+      Api.getChildren(auth.token),
+    ]);
+    return { links, anak };
+  }, [auth.token]);
+  const { data, error, refreshing, reload, muatDiam } = useMuatFokus(fn);
+  const jumlah = data?.links.length || 0;
+  const pilihan = BAGIAN_ANAK.map(([k, l]) => [k, k === 'pengajuan' && jumlah ? `${l} (${jumlah})` : l]);
+
+  function terima(link) {
+    Alert.alert(`Terima ${link.child_name}?`,
+      'Anak ini akan terhubung ke fasilitasmu. Jadwal pemeriksaan wajib bulanan dibuat otomatis oleh sistem.', [
+        { text: 'Batal', style: 'cancel' },
+        {
+          text: 'Terima',
+          onPress: async () => {
+            setProses(link.id);
+            try {
+              await Api.ubahHubungFaskes(auth.token, link.id, { status: 'diterima' });
+              await muatDiam();
+            } catch (e) {
+              Alert.alert('Gagal menerima', pesanUntukPengguna(e));
+            } finally {
+              setProses('');
+            }
+          },
+        },
+      ]);
+  }
+
+  const daftar = bagian === 'pengajuan' ? (data?.links || []) : (data?.anak || []);
+  const kosong = bagian === 'pengajuan'
+    ? 'Belum ada pengajuan yang menunggu. Pengajuan baru dari orang tua muncul di sini.'
+    : 'Belum ada anak yang terhubung atau punya jadwal di fasilitasmu.';
   return (
     <Screen>
       <FlatList
         contentContainerStyle={isiTab}
-        data={data || []}
+        data={data ? daftar : []}
         keyExtractor={(c) => c.id}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={reload} />}
         ListHeaderComponent={(
           <View>
             <Text style={[s.h1, { marginBottom: 4 }]}>Anak</Text>
-            <Text style={[s.muted, { marginBottom: 16 }]}>Anak yang punya jadwal di fasilitasmu (hanya-baca)</Text>
+            <Text style={[s.muted, { marginBottom: 16 }]}>
+              {bagian === 'pengajuan' ? 'Orang tua yang ingin menghubungkan anaknya ke fasilitasmu' : 'Anak yang terhubung atau punya jadwal di fasilitasmu (hanya-baca)'}
+            </Text>
+            <PilihBagian pilihan={pilihan} value={bagian} onChange={setBagian} />
           </View>
         )}
         ListEmptyComponent={error && !data ? <ErrorBox message={error} onRetry={reload} />
-          : !data ? <Loading /> : <Empty icon="baby" text="Belum ada anak yang punya jadwal di fasilitasmu." />}
-        renderItem={({ item }) => (
+          : !data ? <Loading /> : <Empty icon="baby" text={kosong} />}
+        renderItem={({ item }) => (bagian === 'pengajuan' ? (
+          <Card style={{ gap: 12 }}>
+            <View style={[s.row, { gap: 12 }]}>
+              <Avatar name={item.child_name} size={48} tone={item.child_sex === 'L' ? 'blue' : 'red'} />
+              <View style={{ flex: 1 }}>
+                <Text style={s.h3}>{item.child_name}</Text>
+                <Text style={s.muted}>{item.child_sex ? `${jenisKelamin(item.child_sex)} · ` : ''}{usiaDariBulan(item.usia_bulan)}</Text>
+                <Text style={s.small}>Diajukan {teksTanggalServer(item.created)}</Text>
+              </View>
+            </View>
+            <View style={{ flexDirection: 'row', gap: 10 }}>
+              <Button title="Tolak" variant="danger" onPress={() => setTolak(item)} disabled={Boolean(proses)} style={{ flex: 1 }} />
+              <Button title="Terima" onPress={() => terima(item)} loading={proses === item.id} style={{ flex: 1 }} />
+            </View>
+          </Card>
+        ) : (
           <Card onPress={() => navigation.navigate('AnakDasar', { id: item.id, nama: item.name })} style={[s.row, { gap: 12 }]}>
             <Avatar name={item.name} size={48} tone={item.sex === 'L' ? 'blue' : 'red'} />
             <View style={{ flex: 1 }}>
@@ -216,8 +315,16 @@ export function AnakPetugasScreen({ navigation }) {
             </View>
             <Icon name="chevron-right" size={20} color={C.muted} />
           </Card>
-        )}
+        ))}
       />
+      {tolak ? (
+        <LembarTolak link={tolak} onTutup={() => setTolak(null)}
+          onKirim={async (alasan) => {
+            await Api.ubahHubungFaskes(auth.token, tolak.id, { status: 'ditolak', alasan });
+            setTolak(null);
+            await muatDiam();
+          }} />
+      ) : null}
     </Screen>
   );
 }

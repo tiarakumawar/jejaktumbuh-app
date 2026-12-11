@@ -17,7 +17,7 @@ import {
 import { Fredoka_600SemiBold, Fredoka_700Bold } from '@expo-google-fonts/fredoka';
 import { AuthProvider, useAuth } from './src/context/AuthContext';
 import { AnakProvider } from './src/context/AnakContext';
-import { AjakMasukScreen, LoginScreen, RegisterScreen } from './src/screens/auth';
+import { AjakMasukScreen, LoginScreen, RegisterScreen, StatusAkunScreen } from './src/screens/auth';
 import { FITUR_BUTUH_AKUN } from './src/utils/menu';
 import { CekJajanScreen, SimpanJajanScreen } from './src/screens/jajan';
 import { KuisGiziScreen } from './src/screens/kuis';
@@ -35,6 +35,7 @@ import {
   AnakDasarScreen, AnakPetugasScreen, FormLayananScreen, JadwalPetugasScreen, LayananPetugasScreen,
 } from './src/screens/petugas';
 import { HomeDokterScreen, KonsulDokterScreen, PasienScreen } from './src/screens/dokter';
+import { FormJamScreen, JamLayananScreen, JamPraktikScreen, ProfilDokterScreen } from './src/screens/jamPraktik';
 import { Icon } from './src/components/icons';
 import { C, F, Loading, TAB_BAR, posisiTabBar, s } from './src/components/ui';
 
@@ -58,10 +59,13 @@ const TAB = {
   Pasien: { label: 'Pasien', icon: 'baby', warna: C.blue, component: PasienScreen },
   // semua peran
   Akun: { label: 'Akun', icon: 'user', warna: C.danger, component: AkunScreen },
+  StatusAkun: { label: 'Status', icon: 'clock', warna: C.orange, component: StatusAkunScreen },
 };
 
 const TAB_PERAN = {
   orang_tua: ['Beranda', 'Anakku', 'Fasilitas', 'Agenda', 'Akun'],
+  // Dokter dan petugas yang belum diverifikasi admin (atau ditolak): aksi peran dikunci
+  belum_aktif: ['StatusAkun', 'Akun'],
   petugas: ['JadwalPetugas', 'LayananPetugas', 'AnakPetugas', 'Akun'],
   dokter: ['HomeDokter', 'KonsulDokter', 'Pasien', 'Akun'],
 };
@@ -109,11 +113,12 @@ function TabBar({ state, navigation }) {
 }
 
 function Tabs() {
-  const { role } = useAuth();
-  const daftar = TAB_PERAN[role] || TAB_PERAN.orang_tua;
+  const { role, statusAkun } = useAuth();
+  const kunci = statusAkun === 'aktif' ? role : 'belum_aktif';
+  const daftar = TAB_PERAN[kunci] || TAB_PERAN.orang_tua;
   return (
     // backBehavior firstRoute: tombol kembali Android dari tab mana pun pulang ke tab pertama (Beranda untuk orang tua)
-    <Tab.Navigator key={role} backBehavior="firstRoute" tabBar={(p) => <TabBar {...p} />} screenOptions={{ headerShown: false }}>
+    <Tab.Navigator key={kunci} backBehavior="firstRoute" tabBar={(p) => <TabBar {...p} />} screenOptions={{ headerShown: false }}>
       {daftar.map((nama) => <Tab.Screen key={nama} name={nama} component={TAB[nama].component} />)}
     </Tab.Navigator>
   );
@@ -147,6 +152,10 @@ function Root() {
           <Stack.Screen name="KonsultasiDetail" component={KonsultasiDetailScreen} />
           <Stack.Screen name="FormLayanan" component={FormLayananScreen} />
           <Stack.Screen name="AnakDasar" component={AnakDasarScreen} />
+          <Stack.Screen name="JamPraktik" component={JamPraktikScreen} />
+          <Stack.Screen name="JamLayanan" component={JamLayananScreen} />
+          <Stack.Screen name="FormJam" component={FormJamScreen} />
+          <Stack.Screen name="ProfilDokter" component={ProfilDokterScreen} />
         </>
       ) : (
         <>

@@ -34,7 +34,7 @@ export function KolomFasilitas({ label, value, onChange, error, hint, bolehKoson
   );
 }
 
-function LembarFasilitas({ onTutup, onPilih, bolehKosong, terpilih }) {
+export function LembarFasilitas({ onTutup, onPilih, bolehKosong, terpilih }) {
   const [data, setData] = useState(null);
   const [error, setError] = useState('');
   const [kata, setKata] = useState('');

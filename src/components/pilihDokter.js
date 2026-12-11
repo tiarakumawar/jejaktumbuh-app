@@ -199,11 +199,19 @@ function ChipPilih({ atas, bawah, aktif, onPress, label }) {
 
 // Slot dokter: chip tanggal lalu chip jam, semua dalam WIB. value = `mulai` slot (UTC) yang dikirim apa adanya.
 // muatKe: ubah angka ini untuk memuat ulang slot (misalnya setelah slot direbut orang lain).
-export function PilihSlot({ dokter, value, onChange, error, muatKe = 0 }) {
+// Pilih tanggal dan jam dari slot. Bawaan: slot dokter (GET /doctors/{id}/slots).
+// Untuk layanan faskes: muatSlot = () => Api.getServiceSlots(serviceId) dan kunci = serviceId.
+// kecuali: waktu jadwal sekarang (saat pindah jadwal) supaya slot yang sama tidak bisa dipilih lagi.
+export function PilihSlot({ dokter, muatSlot, kunci, teksPenuh, kecuali, value, onChange, error, muatKe = 0 }) {
   // muatKe ikut di dependensi supaya fungsi baru dibuat dan slot dimuat ulang
-  const fn = useCallback(() => Api.getDoctorSlots(dokter.id), [dokter.id, muatKe]);
+  const kunciMuat = kunci || dokter?.id;
+  const fn = useCallback(() => (muatSlot ? muatSlot() : Api.getDoctorSlots(dokter.id)), [kunciMuat, muatKe]);
   const { data, error: gagal, muat } = useMuat(fn);
-  const grup = useMemo(() => kelompokSlot(data?.items), [data]);
+  const grup = useMemo(() => {
+    const lewati = kecuali ? Date.parse(String(kecuali).replace(' ', 'T')) : NaN;
+    const items = (data?.items || []).filter((x) => Date.parse(String(x.mulai).replace(' ', 'T')) !== lewati);
+    return kelompokSlot(items);
+  }, [data, kecuali]);
   const [tanggal, setTanggal] = useState(null);
   const aktif = grup.find((g) => g.tanggal === tanggal) || grup[0];
 
@@ -216,10 +224,10 @@ export function PilihSlot({ dokter, value, onChange, error, muatKe = 0 }) {
     <View style={{ marginBottom: 8 }}>
       <Text style={[s.label, { marginBottom: 8 }]}>Pilih tanggal dan jam (WIB)</Text>
       {gagal && !data ? <GagalMuat teks={gagal} onRetry={muat} /> : null}
-      {!data && !gagal ? <Text style={[s.muted, { marginBottom: 12 }]}>Memuat jadwal dokter...</Text> : null}
+      {!data && !gagal ? <Text style={[s.muted, { marginBottom: 12 }]}>Memuat slot yang tersedia...</Text> : null}
       {data && !grup.length ? (
         <Empty pose="berpikir"
-          text={`Jadwal ${dokter.name} sedang penuh untuk dua minggu ke depan. Pilih dokter lain atau coba lagi besok.`} />
+          text={teksPenuh || `Jadwal ${dokter.name} sedang penuh untuk dua minggu ke depan. Pilih dokter lain atau coba lagi besok.`} />
       ) : null}
       {grup.length ? (
         <>

@@ -1,15 +1,13 @@
 // Tab Agenda (orang tua): jadwal pemeriksaan, home service, dan konsultasi.
-// Layar detail jadwal juga dipakai petugas (konfirmasi, tolak dengan alasan, selesai).
+// Layar detail jadwal juga dipakai petugas (konfirmasi, tolak atau batalkan dengan alasan, pindah, catat pengukuran, selesai).
 import React, { useCallback, useEffect, useState } from 'react';
 import { Alert, FlatList, Linking, Pressable, RefreshControl, Text, View } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Api from '../services/ApiService';
 import { useAuth } from '../context/AuthContext';
 import { useAnak } from '../context/AnakContext';
-import { pesanUntukPengguna } from '../utils/pesanError';
-import {
-  awalHari, dariServer, formatTanggal, formatTanggalJam, gabungTanggalJam, teksWaktuServer,
-} from '../utils/waktu';
+import { PESAN, pesanUntukPengguna } from '../utils/pesanError';
+import { dariServer, formatTanggal, formatTanggalJam, teksWaktuServer } from '../utils/waktu';
 import { teksBiaya } from '../utils/fasilitas';
 import {
   aksiPetugasJadwal, bisaBatalJadwal, infoStatus, STATUS_JADWAL,
@@ -20,10 +18,12 @@ import {
   useIsiTab,
 } from '../components/ui';
 import {
-  BAGIAN_AGENDA, panduanTersedia, statusUkurSendiri, usiaUntukPanduan, validasiJadwal,
+  aksiOrangTuaJadwal, BAGIAN_AGENDA, catatanJadwalWajib, panduanTersedia, pindahCatatan, slotTidakTersedia, statusUkurSendiri, usiaUntukPanduan, validasiJadwal,
 } from '../utils/jadwal';
+import { LembarPindah } from '../components/pindahJadwal';
+import { PilihSlot } from '../components/pilihDokter';
 import { bulanSejak } from './anak';
-import { KolomWaktu, RingkasanWaktu } from '../components/pemilihWaktu';
+import { RingkasanWaktu } from '../components/pemilihWaktu';
 import { KolomFasilitas } from '../components/pilihFasilitas';
 import {
   BarisInfo, FormShell, KartuCatatLuarJadwal, PesanForm, PilihAnak, PilihBagian, useMuatFokus,
@@ -122,8 +122,8 @@ export function BuatJadwalScreen({ navigation, route }) {
     || (anakAwal?.facility_id ? { id: anakAwal.facility_id, name: anakAwal.facility_name } : null));
   const [serviceId, setServiceId] = useState(p.serviceId || '');
   const [layanan, setLayanan] = useState({ data: null, error: '' });
-  const [tanggal, setTanggal] = useState(null);
-  const [jam, setJam] = useState(null);
+  const [slot, setSlot] = useState(null); // `mulai` slot terpilih (UTC)
+  const [muatSlotKe, setMuatSlotKe] = useState(0);
   const [notes, setNotes] = useState('');
   const [errors, setErrors] = useState({});
   const [serverError, setServerError] = useState('');
@@ -146,14 +146,15 @@ export function BuatJadwalScreen({ navigation, route }) {
   function gantiFasilitas(f) {
     setFasilitas(f);
     setServiceId('');
-    setErrors((e) => ({ ...e, fasilitas: undefined, layanan: undefined }));
+    setSlot(null);
+    setErrors((e) => ({ ...e, fasilitas: undefined, layanan: undefined, slot: undefined }));
   }
-
-  const waktu = tanggal && jam ? gabungTanggalJam(tanggal, jam) : null;
+  const pilihSlot = useCallback((x) => { setSlot(x); if (x) setErrors((e) => ({ ...e, slot: undefined })); }, []);
+  const layananDipilih = (layanan.data || []).find((l) => l.id === serviceId);
 
   function validate() {
     const e = validasiJadwal({
-      childId, fasilitasId: fasilitas?.id, serviceId, layanan: layanan.data, tanggal, jam, waktu,
+      childId, fasilitasId: fasilitas?.id, serviceId, layanan: layanan.data, slot,
     });
     setErrors(e);
     return Object.keys(e).length === 0;
@@ -165,13 +166,18 @@ export function BuatJadwalScreen({ navigation, route }) {
     setLoading(true);
     try {
       const hasil = await Api.createAppointment(auth.token, {
-        childId, facilityId: fasilitas.id, serviceId, waktu, notes: notes.trim(),
+        childId, facilityId: fasilitas.id, serviceId, scheduledAt: slot, notes: notes.trim(),
       });
       navigation.replace('JadwalDetail', { id: hasil.id, baru: true });
     } catch (e) {
-      if (e.fields) {
+      if (slotTidakTersedia(e)) {
+        // Slot penuh, lewat, atau direbut pemesanan lain: muat ulang slot dan minta pilih jam lain
+        setErrors((x) => ({ ...x, slot: PESAN.slotPenuh }));
+        setSlot(null);
+        setMuatSlotKe((n) => n + 1);
+      } else if (e.fields) {
         setErrors({
-          child: e.fields.child, fasilitas: e.fields.facility_id, layanan: e.fields.service, jam: e.fields.scheduled_at, notes: e.fields.notes,
+          child: e.fields.child, fasilitas: e.fields.facility_id, layanan: e.fields.service, slot: e.fields.scheduled_at, notes: e.fields.notes,
         });
       } else setServerError(pesanUntukPengguna(e));
     } finally {
@@ -205,7 +211,7 @@ export function BuatJadwalScreen({ navigation, route }) {
                 <View style={{ gap: 8 }}>
                   {layanan.data.map((l) => (
                     <Chip besar key={l.id} label={`${l.name} · ${teksBiaya(l.fee)}`} active={serviceId === l.id} style={{ alignSelf: 'stretch' }}
-                      onPress={() => { setServiceId(l.id); setErrors((e) => ({ ...e, layanan: undefined })); }} />
+                      onPress={() => { if (l.id !== serviceId) setSlot(null); setServiceId(l.id); setErrors((e) => ({ ...e, layanan: undefined })); }} />
                   ))}
                 </View>
               )}
@@ -213,11 +219,13 @@ export function BuatJadwalScreen({ navigation, route }) {
             </View>
           ) : null}
 
-          <KolomWaktu label="Tanggal" mode="date" value={tanggal} minimumDate={awalHari()} error={errors.tanggal}
-            onChange={(d) => { setTanggal(d); setErrors((e) => ({ ...e, tanggal: undefined, jam: undefined })); }} />
-          <KolomWaktu label="Jam" mode="time" value={jam} error={errors.jam}
-            onChange={(d) => { setJam(d); setErrors((e) => ({ ...e, jam: undefined })); }} />
-          <RingkasanWaktu teks={waktu ? formatTanggalJam(waktu) : ''} />
+          {/* Tanggal dan jam dari slot tersedia layanan terpilih (WIB); dikirim sebagai UTC apa adanya */}
+          {serviceId && layananDipilih ? (
+            <PilihSlot muatSlot={() => Api.getServiceSlots(serviceId)} kunci={serviceId} value={slot} onChange={pilihSlot}
+              error={errors.slot} muatKe={muatSlotKe}
+              teksPenuh={`Slot ${layananDipilih.name} sedang penuh untuk dua minggu ke depan, atau jam layanannya belum diatur petugas. Pilih layanan atau fasilitas lain.`} />
+          ) : errors.slot ? <Text style={[s.error, { marginBottom: 12 }]}>{errors.slot}</Text> : null}
+          {slot ? <RingkasanWaktu teks={teksWaktuServer(slot)} /> : null}
           <Field label="Catatan (boleh kosong)" icon="edit" value={notes} onChangeText={setNotes} maxLength={500} multiline
             placeholder="Misalnya: imunisasi campak" error={errors.notes} />
           <InfoBox text="Jadwal akan dikonfirmasi petugas fasilitas. Kamu bisa melihat statusnya di tab Agenda." />
@@ -335,6 +343,8 @@ export function JadwalDetailScreen({ navigation, route }) {
   const [proses, setProses] = useState('');
   const [aksiError, setAksiError] = useState('');
   const [rayakan, setRayakan] = useState(false);
+  const [pindah, setPindah] = useState(false);
+  const [next, setNext] = useState(null); // GET /next-checkup anak ini (aksi jadwal wajib dari server)
 
   // Orang tua: rayakan sekali saat pertama kali membuka jadwal yang sudah selesai (dicatat di HP)
   useEffect(() => {
@@ -371,15 +381,57 @@ export function JadwalDetailScreen({ navigation, route }) {
 
   function aksiPetugas(status) {
     setErrCatatan('');
-    if (status === 'ditolak' && !catatan.trim()) {
-      setErrCatatan('Tulis alasan penolakan supaya orang tua tahu.');
+    if ((status === 'ditolak' || status === 'dibatalkan') && !catatan.trim()) {
+      setErrCatatan(status === 'ditolak' ? 'Tulis alasan penolakan supaya orang tua tahu.' : 'Tulis alasan pembatalan supaya orang tua tahu.');
       return;
     }
-    const judul = { dikonfirmasi: 'Konfirmasi jadwal?', ditolak: 'Tolak jadwal?', selesai: 'Tandai selesai?' }[status];
-    Alert.alert(judul, '', [
+    const judul = {
+      dikonfirmasi: 'Konfirmasi jadwal?', ditolak: 'Tolak jadwal?', selesai: 'Tandai selesai?', dibatalkan: 'Batalkan jadwal wajib?',
+    }[status];
+    const pesan = {
+      selesai: 'Tandai selesai tanpa mencatat pengukuran? Untuk mencatat hasil timbang dan ukur, pilih Catat pengukuran.',
+      dibatalkan: 'Jadwal wajib yang dibatalkan petugas tidak dibuat ulang otomatis untuk bulan ini.',
+    }[status] || '';
+    Alert.alert(judul, pesan, [
       { text: 'Batal', style: 'cancel' },
       { text: 'Ya', onPress: () => ubahStatus(status, catatan.trim()) },
     ]);
+  }
+
+  // Orang tua, jadwal wajib: ambil aksi yang tersedia dari server (konfirmasi hadir, pindah, ukur mandiri)
+  const anakJadwalId = data?.child;
+  const wajibOrtu = role === 'orang_tua' && data?.jenis === 'wajib';
+  useEffect(() => {
+    if (!wajibOrtu || !anakJadwalId) return undefined;
+    let aktif = true;
+    Api.getNextCheckup(auth.token, anakJadwalId).then((n) => aktif && setNext(n)).catch(() => {});
+    return () => { aktif = false; };
+  }, [wajibOrtu, anakJadwalId, auth.token, data?.status, data?.scheduled_at, data?.konfirmasi_orang_tua]);
+
+  async function hadir() {
+    setAksiError('');
+    setProses('hadir');
+    try {
+      setData(await Api.konfirmasiHadir(auth.token, id));
+    } catch (e) {
+      setAksiError(pesanUntukPengguna(e));
+    } finally {
+      setProses('');
+    }
+  }
+
+  // Petugas: catat pengukuran lewat jadwal (sumber faskes, jadwal otomatis selesai). Data dasar anak dimuat dulu.
+  async function catatPengukuran() {
+    setAksiError('');
+    setProses('ukur');
+    try {
+      const dasar = await Api.getChild(auth.token, data.child);
+      navigation.navigate('TambahPengukuran', { child: { ...dasar, id: data.child, name: dasar?.name || data.child_name }, jadwal: data });
+    } catch (e) {
+      setAksiError(pesanUntukPengguna(e));
+    } finally {
+      setProses('');
+    }
   }
 
   const back = <AppBar title={data?.child_name ? `Pemeriksaan ${data.child_name}` : 'Pemeriksaan'} onBack={() => navigation.goBack()} />;
@@ -387,6 +439,7 @@ export function JadwalDetailScreen({ navigation, route }) {
   if (!data) return <Screen><View style={s.content}>{back}</View><Loading /></Screen>;
   const st = infoStatus(STATUS_JADWAL, data.status);
   const aksi = role === 'petugas' ? aksiPetugasJadwal(data) : [];
+  const aksiOrtu = role === 'orang_tua' ? aksiOrangTuaJadwal(data, next) : [];
   const waktu = dariServer(data.scheduled_at);
   const wajib = data.jenis === 'wajib';
   // Anak di jadwal ini (dari daftar anak orang tua) untuk ukur sendiri dan catat di luar jadwal
@@ -432,23 +485,45 @@ export function JadwalDetailScreen({ navigation, route }) {
 
             {aksi.length ? (
               <View>
-                <Field label={aksi.includes('ditolak') ? 'Catatan atau alasan (alasan wajib kalau menolak)' : 'Catatan (boleh kosong)'}
-                  icon="edit" value={catatan} onChangeText={(t) => { setCatatan(t); setErrCatatan(''); }} error={errCatatan} multiline maxLength={500}
-                  placeholder="Misalnya: datang 15 menit lebih awal" />
+                {aksi.includes('ukur') ? (
+                  <Button title="Catat pengukuran" onPress={catatPengukuran} loading={proses === 'ukur'} style={{ marginBottom: 12 }} />
+                ) : null}
                 {aksi.includes('dikonfirmasi') ? (
                   <Button title="Konfirmasi" onPress={() => aksiPetugas('dikonfirmasi')} loading={proses === 'dikonfirmasi'} style={{ marginBottom: 12 }} />
                 ) : null}
+                {aksi.includes('pindah') ? (
+                  <Button title="Pindah jadwal" variant="secondary" onPress={() => setPindah(true)} style={{ marginBottom: 12 }} />
+                ) : null}
+                <Field label={aksi.includes('ditolak') || aksi.includes('dibatalkan')
+                  ? `Catatan untuk orang tua (wajib kalau ${aksi.includes('ditolak') ? 'menolak' : 'membatalkan'})` : 'Catatan untuk orang tua (boleh kosong)'}
+                  icon="edit" value={catatan} onChangeText={(t) => { setCatatan(t); setErrCatatan(''); }} error={errCatatan} multiline maxLength={500}
+                  placeholder="Misalnya: datang 15 menit lebih awal" />
                 {aksi.includes('selesai') ? (
-                  <Button title="Tandai Selesai" onPress={() => aksiPetugas('selesai')} loading={proses === 'selesai'} style={{ marginBottom: 12 }} />
+                  <Button title="Tandai selesai" variant="secondary" onPress={() => aksiPetugas('selesai')} loading={proses === 'selesai'} style={{ marginBottom: 12 }} />
                 ) : null}
                 {aksi.includes('ditolak') ? (
                   <Button title="Tolak" variant="danger" onPress={() => aksiPetugas('ditolak')} loading={proses === 'ditolak'} />
+                ) : null}
+                {aksi.includes('dibatalkan') ? (
+                  <Button title="Batalkan jadwal" variant="danger" onPress={() => aksiPetugas('dibatalkan')} loading={proses === 'dibatalkan'} />
                 ) : null}
               </View>
             ) : null}
 
             {/* Jadwal wajib: pilih cara pemeriksaan (di fasilitas atau ukur sendiri pada hari H) */}
             {anakJadwal && wajib ? <CaraPemeriksaan jadwal={data} child={anakJadwal} navigation={navigation} /> : null}
+
+            {aksiOrtu.includes('konfirmasi_hadir') ? (
+              <Button title="Konfirmasi hadir" onPress={() => Alert.alert('Konfirmasi hadir?', 'Petugas akan tahu kamu akan datang. Konfirmasi ini tidak bisa ditarik.', [
+                { text: 'Batal', style: 'cancel' }, { text: 'Ya, hadir', onPress: hadir },
+              ])} loading={proses === 'hadir'} style={{ marginBottom: 12 }} />
+            ) : null}
+            {role === 'orang_tua' && data.konfirmasi_orang_tua === 'hadir' && ['menunggu', 'dikonfirmasi'].includes(data.status) ? (
+              <InfoBox tone="green" icon="check" text="Kamu sudah mengonfirmasi akan hadir." />
+            ) : null}
+            {aksiOrtu.includes('pindah') ? (
+              <Button title="Pindah jadwal" variant="secondary" onPress={() => setPindah(true)} style={{ marginBottom: 12 }} />
+            ) : null}
 
             {role === 'orang_tua' && bisaBatalJadwal(data) ? (
               <Button title="Batalkan Jadwal" variant="danger" onPress={batalkan} loading={proses === 'dibatalkan'} style={{ marginTop: 4, marginBottom: 16 }} />
@@ -458,16 +533,19 @@ export function JadwalDetailScreen({ navigation, route }) {
             {anakJadwal ? (
               <KartuCatatLuarJadwal onPress={() => navigation.navigate('TambahPengukuran', { child: anakJadwal })} />
             ) : null}
-            {role === 'orang_tua' && wajib ? (
-              <Text style={[s.small, { textAlign: 'center', marginTop: 4 }]}>
-                Jadwal wajib bulanan dari puskesmas. Hubungi puskesmas untuk mengubah jadwal.
-              </Text>
+            {role === 'orang_tua' && wajib && ['menunggu', 'dikonfirmasi'].includes(data.status) ? (
+              <Text style={[s.small, { textAlign: 'center', marginTop: 4 }]}>{catatanJadwalWajib(aksiOrtu, next)}</Text>
             ) : null}
             <Text style={[s.small, { textAlign: 'center', marginTop: 16 }]}>Tarik ke bawah untuk memperbarui status.</Text>
           </View>
         )}
       />
       <Perayaan tampil={rayakan} onSelesai={() => setRayakan(false)} />
+      {pindah ? (
+        <LembarPindah token={auth.token} jadwal={data} onTutup={() => setPindah(false)}
+          catatan={pindahCatatan(data, role)}
+          onSelesai={(baru) => { setData(baru); setPindah(false); Alert.alert('Jadwal dipindah', `Jadwal baru: ${teksWaktuServer(baru.scheduled_at)}.`); }} />
+      ) : null}
     </Screen>
   );
 }

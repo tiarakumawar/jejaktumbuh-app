@@ -203,3 +203,10 @@ test('filter konsultasi dokter cocok untuk kontrak lama dan 1.4.0', () => {
   assert.ok(konsulSudahDibalas({ status: 'ditutup', doctor: 'd1' }, saya));
   assert.ok(!konsulSudahDibalas({ status: 'terbuka', doctor: 'd1' }, saya));
 });
+
+test('403 akun dokter atau petugas yang belum diverifikasi tampil apa adanya (kontrak 1.4.2)', () => {
+  const e = errorJejakTumbuh(403, { status: 403, message: 'Akunmu masih menunggu verifikasi admin.', data: {} });
+  assert.equal(pesanUntukPengguna(e), 'Akunmu masih menunggu verifikasi admin.');
+  const t = errorJejakTumbuh(403, { status: 403, message: 'Isi alasan penolakan di field alasan.', data: {} });
+  assert.equal(pesanUntukPengguna(t), 'Isi alasan penolakan di field alasan.');
+});

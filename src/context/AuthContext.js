@@ -4,6 +4,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as SecureStore from 'expo-secure-store';
 import * as Api from '../services/ApiService';
 import { buatTokenStore } from '../utils/tokenStore';
+import { statusAkun } from '../utils/akunPeran';
 
 const AuthContext = createContext(null);
 
@@ -65,10 +66,23 @@ export function AuthProvider({ children }) {
     await simpan({ token: res.token, user: res.record });
   }, [simpan]);
 
-  const register = useCallback(async (form) => {
-    await Api.register(form);
-    await login(form.email, form.password);
+  // body: hasil bodyDaftar (berisi email dan password untuk login sesudahnya)
+  const register = useCallback(async (body) => {
+    await Api.register(body);
+    await login(body.email, body.password);
   }, [login]);
+
+  // Ambil ulang data akun (status verifikasi, profil dokter) lewat auth-refresh.
+  // Dipakai tombol "Cek lagi" di layar status akun dan saat layar Akun ditarik ke bawah.
+  const segarkanAkun = useCallback(async () => {
+    const cur = authRef.current;
+    if (!cur) return null;
+    const res = await Api.refreshAuth(cur.token);
+    if (res?.token && res?.record && authRef.current?.token === cur.token) {
+      await simpan({ token: res.token, user: res.record });
+    }
+    return res?.record || null;
+  }, [simpan]);
 
   // Perbarui data akun setelah edit profil
   const perbaruiUser = useCallback(async (user) => {
@@ -87,9 +101,11 @@ export function AuthProvider({ children }) {
   }, [login]);
 
   const value = useMemo(() => ({
-    auth, loading, login, register, logout: () => logout(''), perbaruiUser, gantiPassword, pesanKeluar,
+    auth, loading, login, register, logout: () => logout(''), perbaruiUser, gantiPassword, pesanKeluar, segarkanAkun,
     role: auth?.user?.role || 'orang_tua',
-  }), [auth, loading, login, register, logout, perbaruiUser, gantiPassword, pesanKeluar]);
+    // 'aktif' | 'menunggu' | 'ditolak'. Dokter dan petugas yang belum aktif hanya melihat layar status dan Akun.
+    statusAkun: statusAkun(auth?.user),
+  }), [auth, loading, login, register, logout, perbaruiUser, gantiPassword, pesanKeluar, segarkanAkun]);
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }

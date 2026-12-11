@@ -20,7 +20,9 @@ export function catatanPosisi(posisi, bulan) {
 
 // Kirim `appointment` HANYA untuk jadwal wajib yang masih menunggu/dikonfirmasi (jadwal jadi selesai_mandiri).
 // Dari jadwal tambahan atau dari tempat lain: tanpa appointment (pencatatan bebas).
-export function appointmentUntukUkur(jadwal) {
+// peran 'petugas': jadwal apa pun yang sudah dikonfirmasi di faskesnya (sumber faskes, jadwal menjadi selesai).
+export function appointmentUntukUkur(jadwal, peran = 'orang_tua') {
+  if (peran === 'petugas') return jadwal?.status === 'dikonfirmasi' ? jadwal.id : null;
   if (!jadwal || jadwal.jenis !== 'wajib') return null;
   return ['menunggu', 'dikonfirmasi'].includes(jadwal.status) ? jadwal.id : null;
 }

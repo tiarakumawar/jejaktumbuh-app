@@ -105,10 +105,10 @@ test('setiap bagian Agenda punya tombol berlabel, layar tujuan, dan teks kosong'
 
 const SEKARANG = new Date(2026, 11, 11, 10, 0);
 const LAYANAN = [{ id: 'imun', name: 'Imunisasi' }, { id: 'timbang', name: 'Penimbangan' }];
-const BESOK = new Date(2026, 11, 12, 9, 0);
+// Slot dari GET /service-slots: `mulai` dalam UTC (12 Des 2026 09.00 WIB)
+const BESOK = '2026-12-12 02:00:00.000Z';
 const lengkap = {
-  childId: 'anak1', fasilitasId: 'fs1', serviceId: 'imun', layanan: LAYANAN,
-  tanggal: BESOK, jam: BESOK, waktu: BESOK, sekarang: SEKARANG,
+  childId: 'anak1', fasilitasId: 'fs1', serviceId: 'imun', layanan: LAYANAN, slot: BESOK, sekarang: new Date('2026-12-11T03:00:00Z'),
 };
 
 test('form jadwal lengkap lolos validasi', () => {
@@ -126,9 +126,10 @@ test('fasilitas tanpa layanan dan layanan yang sudah dihapus ditolak', () => {
   assert.match(validasiJadwal({ ...lengkap, serviceId: 'hilang' }).layanan, /tidak tersedia lagi/);
 });
 
-test('anak, fasilitas, tanggal, dan jam wajib; jam yang sudah lewat ditolak', () => {
+test('anak, fasilitas, dan slot wajib; slot yang sudah lewat ditolak', () => {
   const e = validasiJadwal({ sekarang: SEKARANG });
-  assert.deepEqual(Object.keys(e).sort(), ['child', 'fasilitas', 'jam', 'tanggal']);
-  const lewat = new Date(2026, 11, 11, 9, 0);
-  assert.match(validasiJadwal({ ...lengkap, tanggal: lewat, jam: lewat, waktu: lewat }).jam, /sudah lewat/);
+  assert.deepEqual(Object.keys(e).sort(), ['child', 'fasilitas', 'slot']);
+  assert.match(e.slot, /Pilih layanan dulu/);
+  assert.equal(validasiJadwal({ ...lengkap, slot: null }).slot, 'Pilih tanggal dan jam.');
+  assert.match(validasiJadwal({ ...lengkap, slot: '2026-12-11 01:00:00.000Z' }).slot, /sudah lewat/);
 });

@@ -4,6 +4,7 @@ import React, { useCallback, useState } from 'react';
 import { FlatList, RefreshControl, Text, View } from 'react-native';
 import * as Api from '../services/ApiService';
 import { konsulBelumDibalas, konsulSudahDibalas } from '../utils/konsultasi';
+import { BAGIAN_HOME_DOKTER, cocokHomeDokter } from '../utils/status';
 import { useAuth } from '../context/AuthContext';
 import { Icon } from '../components/icons';
 import { Avatar, C, Card, Empty, ErrorBox, Loading, Screen, s, useIsiTab } from '../components/ui';
@@ -36,34 +37,33 @@ function DaftarDokter({ judul, sub, pilihan, filter, setFilter, data, error, ref
 }
 
 // ---------- Tab Home Service ----------
-const FILTER_HOME = [['antrean', 'Menunggu'], ['saya', 'Saya terima'], ['ditolak', 'Saya tolak']];
 
 export function HomeDokterScreen({ navigation }) {
   const { auth } = useAuth();
   const saya = auth.user.id;
-  const [filter, setFilter] = useState('antrean');
+  const [filter, setFilter] = useState('menunggu');
   const fn = useCallback(() => Api.getHomeVisits(auth.token), [auth.token]);
   const { data, error, refreshing, reload } = useMuatFokus(fn);
-  const cocok = {
-    antrean: (h) => h.status === 'menunggu' && !h.doctor && h.rejected_by !== saya,
-    saya: (h) => h.doctor === saya,
-    ditolak: (h) => h.rejected_by === saya,
-  }[filter];
   const kosong = {
-    antrean: 'Belum ada pesanan yang menunggu. Tarik ke bawah untuk memeriksa lagi.',
-    saya: 'Belum ada pesanan yang kamu terima.',
+    menunggu: 'Belum ada pesanan yang menunggu jawabanmu. Tarik ke bawah untuk memeriksa lagi.',
+    diterima: 'Belum ada pesanan yang kamu terima dan belum selesai.',
+    selesai: 'Belum ada kunjungan yang selesai.',
     ditolak: 'Belum ada pesanan yang kamu tolak.',
   }[filter];
+  const pilihan = BAGIAN_HOME_DOKTER.map(([k, label]) => {
+    const n = data ? data.filter((h) => cocokHomeDokter(k, h, saya)).length : 0;
+    return [k, k !== 'selesai' && k !== 'ditolak' && n ? `${label} (${n})` : label];
+  });
   return (
-    <DaftarDokter judul="Home Service" sub="Pesanan kunjungan ke rumah" pilihan={FILTER_HOME} filter={filter} setFilter={setFilter}
-      data={data ? data.filter(cocok) : null} error={error} refreshing={refreshing} reload={reload} kosong={kosong}
+    <DaftarDokter judul="Dokter ke Rumah" sub="Pesanan kunjungan ke rumah yang memilihmu" pilihan={pilihan} filter={filter} setFilter={setFilter}
+      data={data ? data.filter((h) => cocokHomeDokter(filter, h, saya)) : null} error={error} refreshing={refreshing} reload={reload} kosong={kosong}
       renderItem={({ item }) => <KartuHomeService item={item} untukDokter onPress={() => navigation.navigate('HomeServiceDetail', { id: item.id })} />} />
   );
 }
 
 // ---------- Tab Konsultasi ----------
 // Pembagian daftar ada di utils/konsultasi.js (cocok untuk kontrak lama dan 1.4.0)
-const FILTER_KONSUL = [['terbuka', 'Belum dibalas'], ['saya', 'Sudah saya balas']];
+const FILTER_KONSUL = [['terbuka', 'Belum dibalas'], ['saya', 'Sudah dibalas']];
 
 export function KonsulDokterScreen({ navigation }) {
   const { auth } = useAuth();
@@ -73,7 +73,10 @@ export function KonsulDokterScreen({ navigation }) {
   const { data, error, refreshing, reload } = useMuatFokus(fn);
   const cocok = filter === 'terbuka' ? (k) => konsulBelumDibalas(k, saya) : (k) => konsulSudahDibalas(k, saya);
   return (
-    <DaftarDokter judul="Konsultasi" sub="Pertanyaan dari orang tua" pilihan={FILTER_KONSUL} filter={filter} setFilter={setFilter}
+    <DaftarDokter judul="Konsultasi" sub="Pertanyaan dari orang tua yang memilihmu" pilihan={data ? FILTER_KONSUL.map(([k, l]) => {
+      const n = k === 'terbuka' ? data.filter((x) => konsulBelumDibalas(x, saya)).length : 0;
+      return [k, n ? `${l} (${n})` : l];
+    }) : FILTER_KONSUL} filter={filter} setFilter={setFilter}
       data={data ? data.filter(cocok) : null} error={error} refreshing={refreshing} reload={reload}
       kosong={filter === 'terbuka' ? 'Belum ada konsultasi yang menunggu balasanmu.' : 'Belum ada konsultasi yang kamu balas.'}
       renderItem={({ item }) => <KartuKonsultasi item={item} onPress={() => navigation.navigate('KonsultasiDetail', { id: item.id })} />} />

@@ -63,7 +63,7 @@ export function serverTidakTerhubung(status) {
   return status === 502 || status === 503 || status === 504 || (status >= 520 && status <= 530);
 }
 
-const KATA_INDONESIA = /\b(tidak|harus|hanya|wajib|bisa|sudah|belum|boleh|anak|akun|data|isi|dan|atau|yang|untuk|dari|ini|itu|dengan|lebih|antara|dipilih|ditemukan|diubah|dicek|minimal|maksimal|sedang)\b/i;
+const KATA_INDONESIA = /\b(tidak|harus|hanya|wajib|bisa|sudah|belum|boleh|anak|akun|data|isi|dan|atau|yang|untuk|dari|ini|itu|dengan|lebih|antara|dipilih|ditemukan|diubah|dicek|minimal|maksimal|sedang|masih|menunggu)\b/i;
 const KATA_INGGRIS = /\b(the|failed|only|requires?|must|value|cannot|invalid|not|is|are|should|missing|error|exception|request|record|found|superusers?)\b/i;
 const TANDA_TEKNIS = /(<[a-z!/]|https?:\/\/|\b(kode|code|status|http|error)\s*:?\s*\d{3}\b|\bstack\b|undefined|null\b|\{|\})/i;
 

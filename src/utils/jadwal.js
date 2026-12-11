@@ -2,20 +2,22 @@
 // Tidak meng-import modul React Native supaya bisa dites dengan node --test.
 import { dariServer } from './waktu.js';
 
-// Validasi form Buat Jadwal. Layanan WAJIB dipilih walaupun server mengizinkan kosong,
-// supaya petugas tahu pemeriksaan apa yang diminta.
+// Validasi form Buat Jadwal (kontrak 1.4.2). Layanan WAJIB dipilih (server juga mewajibkan), dan waktu
+// dipilih dari slot tersedia layanan itu (GET /service-slots).
 // layanan: daftar layanan fasilitas yang sudah dimuat (null kalau belum dimuat)
-// waktu: Date gabungan tanggal + jam (null kalau salah satunya belum dipilih)
-export function validasiJadwal({ childId, fasilitasId, serviceId, layanan, tanggal, jam, waktu, sekarang = new Date() }) {
+// slot: `mulai` slot terpilih (UTC, dikirim apa adanya sebagai scheduled_at)
+export function validasiJadwal({ childId, fasilitasId, serviceId, layanan, slot, sekarang = new Date() }) {
   const e = {};
   if (!childId) e.child = 'Pilih anak.';
   if (!fasilitasId) e.fasilitas = 'Pilih fasilitas.';
   else if (Array.isArray(layanan) && layanan.length === 0) e.layanan = 'Fasilitas ini belum punya layanan. Pilih fasilitas lain.';
   else if (!serviceId) e.layanan = 'Pilih layanan.';
   else if (Array.isArray(layanan) && !layanan.some((l) => l.id === serviceId)) e.layanan = 'Layanan tidak tersedia lagi. Pilih layanan lain.';
-  if (!tanggal) e.tanggal = 'Pilih tanggal.';
-  if (!jam) e.jam = 'Pilih jam.';
-  else if (waktu && waktu <= sekarang) e.jam = 'Waktu sudah lewat. Pilih jam yang belum lewat.';
+  if (!slot) e.slot = serviceId ? 'Pilih tanggal dan jam.' : 'Pilih layanan dulu, lalu tanggal dan jam.';
+  else {
+    const waktu = dariServer(slot);
+    if (waktu && waktu <= sekarang) e.slot = 'Waktu sudah lewat. Pilih jam yang belum lewat.';
+  }
   return e;
 }
 
@@ -117,3 +119,46 @@ export function statusUkurSendiri(jadwal, sekarang = new Date()) {
 // mengukur untuk usia itu, bukan hanya bagian umum aturan posisi ukur.
 export const panduanTersedia = (p) => Boolean(p?.bagian?.some((b) => b.id !== 'posisi_ukur' && b.langkah?.length));
 export const usiaUntukPanduan = (bulan) => Math.min(228, Math.max(0, Math.floor(Number(bulan) || 0)));
+
+// Slot yang dipilih sudah tidak bisa dipakai: 409 (direbut pemesanan bersamaan) atau 400 dari server
+// "Slot yang dipilih sudah penuh / sudah lewat" dan "Waktu yang dipilih tidak sesuai slot jam layanan".
+// Layar memuat ulang slot dan meminta memilih jam lain.
+export function slotTidakTersedia(e) {
+  if (e?.status === 409) return true;
+  return e?.status === 400 && /slot/i.test(String(e?.message || ''));
+}
+
+// Penjelasan akibat pindah jadwal (kontrak 1.4.2)
+export function pindahCatatan(jadwal, peran) {
+  if (peran === 'petugas' && jadwal?.jenis === 'wajib') return 'Konfirmasi hadir dari orang tua kembali ke belum setelah jadwal dipindah.';
+  if (peran === 'orang_tua' && jadwal?.jenis !== 'wajib' && jadwal?.status === 'dikonfirmasi') {
+    return 'Jadwal yang sudah dikonfirmasi akan kembali menunggu konfirmasi petugas.';
+  }
+  return '';
+}
+
+// Aksi orang tua di layar Pemeriksaan (selain batal jadwal tambahan dan ukur sendiri):
+// 'konfirmasi_hadir' dan 'pindah'. Untuk jadwal wajib terdekat, ikuti `aksi` dari GET /next-checkup.
+// Jadwal lain mengikuti aturan kontrak: pindah selama menunggu/dikonfirmasi dan belum lewat; konfirmasi hadir
+// hanya jadwal wajib yang dikonfirmasi, sebelum jamnya, dan belum dikonfirmasi.
+export function aksiOrangTuaJadwal(jadwal, next, sekarang = new Date()) {
+  if (!jadwal || !['menunggu', 'dikonfirmasi'].includes(jadwal.status)) return [];
+  const waktu = dariServer(jadwal.scheduled_at);
+  if (!waktu || waktu <= sekarang) return [];
+  const sudahHadir = jadwal.konfirmasi_orang_tua === 'hadir';
+  if (jadwal.jenis === 'wajib' && next?.jadwal?.id === jadwal.id && Array.isArray(next.aksi)) {
+    return next.aksi.filter((a) => a === 'pindah' || (a === 'konfirmasi_hadir' && !sudahHadir));
+  }
+  const hasil = [];
+  if (jadwal.jenis === 'wajib' && jadwal.status === 'dikonfirmasi' && !sudahHadir) hasil.push('konfirmasi_hadir');
+  hasil.push('pindah');
+  return hasil;
+}
+
+// Keterangan di bawah layar Pemeriksaan untuk jadwal wajib (menggantikan "Hubungi puskesmas untuk mengubah jadwal")
+export function catatanJadwalWajib(aksi, next) {
+  if (aksi.includes('pindah')) {
+    return 'Jadwal wajib bulanan dari faskes. Tidak bisa dibatalkan, tapi bisa dipindah ke jam lain atau diukur sendiri pada hari pemeriksaan.';
+  }
+  return next?.catatan || 'Jadwal ini sudah tidak bisa diubah lagi.';
+}

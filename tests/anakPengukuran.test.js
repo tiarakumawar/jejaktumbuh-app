@@ -95,3 +95,10 @@ test('orang tua hanya bisa membatalkan jadwal tambahan', () => {
 test('status selesai_mandiri punya label', () => {
   assert.equal(STATUS_JADWAL.selesai_mandiri.label, 'Selesai (ukur mandiri)');
 });
+
+test('petugas mencatat pengukuran lewat jadwal apa pun yang sudah dikonfirmasi', () => {
+  assert.equal(appointmentUntukUkur({ id: 't1', jenis: 'tambahan', status: 'dikonfirmasi' }, 'petugas'), 't1');
+  assert.equal(appointmentUntukUkur({ id: 'w1', jenis: 'wajib', status: 'dikonfirmasi' }, 'petugas'), 'w1');
+  assert.equal(appointmentUntukUkur({ id: 'w1', jenis: 'wajib', status: 'menunggu' }, 'petugas'), null);
+  assert.equal(appointmentUntukUkur({ id: 't1', jenis: 'tambahan', status: 'dikonfirmasi' }), null);
+});

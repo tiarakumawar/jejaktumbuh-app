@@ -84,8 +84,12 @@ test('aturan status jadwal, home service, dan konsultasi', () => {
   assert.equal(bisaBatalJadwal({ status: 'menunggu' }), true);
   assert.equal(bisaBatalJadwal({ status: 'dikonfirmasi' }), true);
   assert.equal(bisaBatalJadwal({ status: 'selesai' }), false);
-  assert.deepEqual(aksiPetugasJadwal({ status: 'menunggu' }), ['dikonfirmasi', 'ditolak']);
-  assert.deepEqual(aksiPetugasJadwal({ status: 'dikonfirmasi' }), ['selesai', 'ditolak']);
+  assert.deepEqual(aksiPetugasJadwal({ status: 'menunggu' }), ['dikonfirmasi', 'ditolak', 'pindah']);
+  assert.deepEqual(aksiPetugasJadwal({ status: 'dikonfirmasi' }), ['ukur', 'selesai', 'ditolak', 'pindah']);
+  // Kontrak 1.4.2: jadwal wajib dibatalkan petugas, bukan ditolak
+  assert.deepEqual(aksiPetugasJadwal({ status: 'menunggu', jenis: 'wajib' }), ['dikonfirmasi', 'dibatalkan', 'pindah']);
+  assert.deepEqual(aksiPetugasJadwal({ status: 'dikonfirmasi', jenis: 'wajib' }), ['ukur', 'selesai', 'dibatalkan', 'pindah']);
+  assert.deepEqual(aksiPetugasJadwal({ status: 'selesai_mandiri', jenis: 'wajib' }), []);
   assert.deepEqual(aksiPetugasJadwal({ status: 'ditolak' }), []);
 
   assert.equal(bisaBatalHome({ status: 'menunggu', payment_status: 'belum_bayar' }), true);

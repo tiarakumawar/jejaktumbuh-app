@@ -10,6 +10,7 @@ import { useAuth } from '../context/AuthContext';
 import { useAnak } from '../context/AnakContext';
 import { KolomWaktu } from '../components/pemilihWaktu';
 import { KolomFasilitas } from '../components/pilihFasilitas';
+import { KartuFaskes } from '../components/kartuFaskes';
 import { awalHari, ymdKeDate, ymdLokal } from '../utils/waktu';
 import { Icon } from '../components/icons';
 import {
@@ -292,7 +293,9 @@ export function TambahAnakScreen({ navigation, route }) {
   const [name, setName] = useState(lama?.name || '');
   const [birth, setBirth] = useState(lama ? ymdKeDate(lama.birth_date) : null);
   const [sex, setSex] = useState(lama?.sex || '');
-  const [fasilitas, setFasilitas] = useState(lama?.facility_id ? { id: lama.facility_id, name: lama.facility_name || 'Fasilitas terpilih' } : null);
+  // Faskes hanya dipilih saat menambah anak: setelah anak dibuat, pengajuan penghubungan dikirim otomatis
+  // (/facility-links). Saat mengubah, faskes diatur di Profil Anak (kartu Faskes).
+  const [fasilitas, setFasilitas] = useState(null);
   const [errors, setErrors] = useState({});
   const [serverError, setServerError] = useState('');
   const [loading, setLoading] = useState(false);
@@ -315,14 +318,26 @@ export function TambahAnakScreen({ navigation, route }) {
     if (!validate()) return;
     setLoading(true);
     try {
-      const isi = { name: name.trim(), birthDate: ymdLokal(birth), sex, facilityId: fasilitas?.id || '' };
-      if (ubah) await Api.updateChild(auth.token, lama.id, isi);
-      else await Api.createChild(auth.token, isi);
+      const isi = { name: name.trim(), birthDate: ymdLokal(birth), sex };
+      if (ubah) {
+        await Api.updateChild(auth.token, lama.id, isi);
+        navigation.goBack();
+        return;
+      }
+      const baru = await Api.createChild(auth.token, isi);
+      if (fasilitas?.id && baru?.id) {
+        try {
+          await Api.ajukanHubungFaskes(auth.token, { childId: baru.id, facilityId: fasilitas.id });
+        } catch (e) {
+          // Profil anak sudah tersimpan; pengajuan bisa diulang dari Profil Anak
+          Alert.alert('Profil anak tersimpan', `Pengajuan ke ${fasilitas.name} belum terkirim. ${pesanUntukPengguna(e)} Kamu bisa mengajukan lagi dari Profil Anak.`);
+        }
+      }
       navigation.goBack();
     } catch (e) {
       if (e.fields) {
         const f = e.fields;
-        setErrors({ name: f.name, birthDate: f.birth_date, sex: f.sex, fasilitas: f.facility_id });
+        setErrors({ name: f.name, birthDate: f.birth_date, sex: f.sex });
       } else setServerError(pesanUntukPengguna(e));
     } finally {
       setLoading(false);
@@ -361,8 +376,19 @@ export function TambahAnakScreen({ navigation, route }) {
         </View>
         {errors.sex ? <Text style={s.error}>{errors.sex}</Text> : null}
         <View style={{ height: 16 }} />
-        <KolomFasilitas label="Puskesmas atau fasilitas tempat anak terdaftar (boleh kosong)" value={fasilitas} onChange={setFasilitas}
-          error={errors.fasilitas} placeholder="Pilih fasilitas" />
+        {ubah ? (
+          <InfoBox icon="puskesmas" style={{ marginTop: 2 }}
+            text="Puskesmas atau faskes anak diatur di Profil Anak, bagian Faskes." />
+        ) : (
+          <>
+            <KolomFasilitas label="Puskesmas atau faskes anak (boleh kosong)" value={fasilitas} onChange={setFasilitas}
+              placeholder="Pilih fasilitas" />
+            {fasilitas ? (
+              <InfoBox icon="clock" style={{ marginTop: 2 }}
+                text={`Setelah disimpan, pengajuan dikirim ke ${fasilitas.name}. Anak terhubung setelah petugas menerima.`} />
+            ) : null}
+          </>
+        )}
         <InfoBox style={{ marginTop: 2 }}
           text="JejakTumbuh untuk anak 0 sampai 18 tahun. Status gizi dihitung otomatis dengan standar WHO dan Permenkes No. 2 Tahun 2020." />
         {serverError ? <Text style={[s.error, { marginTop: 0, marginBottom: 12 }]}>{serverError}</Text> : null}
@@ -474,8 +500,13 @@ export function AnakDetailScreen({ navigation, route }) {
   const { temaUntuk } = useAnak();
   const fn = useCallback(async () => {
     try {
-      const [anak, ukur] = await Promise.all([Api.getChild(auth.token, awal.id), Api.getMeasurements(auth.token, awal.id)]);
-      return { anak, ukur };
+      const [anak, ukur, links] = await Promise.all([
+        Api.getChild(auth.token, awal.id),
+        Api.getMeasurements(auth.token, awal.id),
+        // Pengajuan faskes hanya untuk orang tua; kalau gagal dimuat, kartu Faskes memakai data anak saja
+        role === 'orang_tua' ? Api.getFacilityLinks(auth.token, { childId: awal.id }).catch(() => []) : Promise.resolve([]),
+      ]);
+      return { anak, ukur, links };
     } catch (e) {
       throw new ErrorRamah(pesanAnakError(e, role), { status: e.status });
     }
@@ -533,14 +564,7 @@ export function AnakDetailScreen({ navigation, route }) {
               </InfoBox>
             ) : null}
             {!hanyaBaca ? (
-              <Card style={[s.row, { gap: 12 }]} onPress={() => navigation.navigate('TambahAnak', { child })}>
-                <IconBox name="puskesmas" tone="blue" size={44} iconSize={22} radius={14} />
-                <View style={{ flex: 1 }}>
-                  <Text style={s.small}>Terdaftar di</Text>
-                  <Text style={s.h3}>{child.facility_name || 'Belum memilih puskesmas'}</Text>
-                </View>
-                <Text style={s.link}>Ubah</Text>
-              </Card>
+              <KartuFaskes token={auth.token} child={child} links={data.links} onBerubah={reload} />
             ) : null}
             {!hanyaBaca ? <AksiAnak child={child} navigation={navigation} /> : null}
             <View style={{ flexDirection: 'row', gap: 8, marginBottom: 16 }}>
@@ -596,20 +620,23 @@ function AksiAnak({ child, navigation }) {
 
 // ---------- Catat pengukuran ----------
 export function TambahPengukuranScreen({ navigation, route }) {
-  const { auth } = useAuth();
+  const { auth, role } = useAuth();
   // Kalau ada "measurement", layar ini dipakai untuk mengubah pengukuran yang sudah ada.
   // jadwal (opsional): jadwal asal dari Detail Jadwal. Hanya jadwal wajib yang masih aktif yang dikirim
   // sebagai appointment (jadwal menjadi selesai_mandiri); selain itu pencatatan bebas tanpa appointment.
+  // Petugas mencatat lewat jadwal yang sudah dikonfirmasi (sumber faskes, jadwal otomatis selesai).
+  // Data anak untuk petugas hanya data dasar: usia_bulan menggantikan birth_date.
   const { child, measurement: lama, jadwal } = route.params;
+  const petugas = role === 'petugas';
   const ubah = Boolean(lama);
-  const appointmentId = ubah ? null : appointmentUntukUkur(jadwal);
+  const appointmentId = ubah ? null : appointmentUntukUkur(jadwal, role);
   const [measuredAt, setMeasuredAt] = useState(ubah ? ymdKeDate(lama.measured_at) : awalHari());
   const [weight, setWeight] = useState(ubah ? koma(lama.weight_kg) : '');
   const [height, setHeight] = useState(ubah ? koma(lama.height_cm) : '');
   const [errors, setErrors] = useState({});
   const [serverError, setServerError] = useState('');
   const [loading, setLoading] = useState(false);
-  const bulan = bulanSejak(child.birth_date);
+  const bulan = child.birth_date ? bulanSejak(child.birth_date) : Number(child.usia_bulan) || 0;
   // Posisi ukur (kontrak 1.4.1): bawaan sesuai umur, bisa diganti orang tua
   const [posisi, setPosisi] = useState((ubah && lama.posisi_ukur) || posisiBawaan(bulan));
   const catatanBedaPosisi = catatanPosisi(posisi, bulan);
@@ -619,7 +646,7 @@ export function TambahPengukuranScreen({ navigation, route }) {
     const ymd = measuredAt ? ymdLokal(measuredAt) : '';
     if (!ymd) e.measuredAt = 'Pilih tanggal pengukuran.';
     else if (ymd > ymdLokal()) e.measuredAt = 'Tanggal tidak boleh setelah hari ini.';
-    else if (ymd < tgl(child.birth_date)) e.measuredAt = 'Tanggal tidak boleh sebelum tanggal lahir anak.';
+    else if (child.birth_date && ymd < tgl(child.birth_date)) e.measuredAt = 'Tanggal tidak boleh sebelum tanggal lahir anak.';
     const w = angka(weight);
     if (!weight) e.weight = 'Berat badan wajib diisi.';
     else if (isNaN(w) || w < BATAS.BERAT_MIN || w > BATAS.BERAT_MAKS) {
@@ -641,6 +668,12 @@ export function TambahPengukuranScreen({ navigation, route }) {
       const hasil = ubah
         ? await Api.updateMeasurement(auth.token, lama.id, isi)
         : await Api.createMeasurement(auth.token, { childId: child.id, ...isi, appointmentId });
+      if (petugas) {
+        // Kembali ke Detail Jadwal (dimuat ulang saat fokus, statusnya menjadi selesai)
+        Alert.alert('Pengukuran tersimpan', `Hasil ${child.name} tercatat dan jadwal ditandai selesai.`);
+        navigation.goBack();
+        return;
+      }
       // baru: hanya pengukuran baru yang dirayakan (bukan hasil ubah)
       navigation.replace('HasilPengukuran', { child, measurement: hasil, baru: !ubah });
     } catch (e) {
@@ -674,10 +707,12 @@ export function TambahPengukuranScreen({ navigation, route }) {
         </Card>
         {appointmentId ? (
           <InfoBox tone="green" icon="calendar"
-            text="Hasil ini dicatat sebagai ukur mandiri untuk jadwal wajib, jadi jadwalnya ikut terpenuhi." />
+            text={petugas
+              ? 'Hasil ini dicatat sebagai pemeriksaan di faskes, lalu jadwalnya otomatis selesai.'
+              : 'Hasil ini dicatat sebagai ukur mandiri untuk jadwal wajib, jadi jadwalnya ikut terpenuhi.'} />
         ) : null}
         <KolomWaktu label="Tanggal pengukuran" mode="date" value={measuredAt} onChange={setMeasuredAt} error={errors.measuredAt}
-          minimumDate={ymdKeDate(child.birth_date)} maximumDate={new Date()} />
+          minimumDate={child.birth_date ? ymdKeDate(child.birth_date) : undefined} maximumDate={new Date()} />
         <View style={{ flexDirection: 'row', gap: 12 }}>
           <Field style={{ flex: 1 }} label="Berat badan (kg)" icon="scale" value={weight} onChangeText={setWeight}
             error={errors.weight} placeholder="contoh 11,2" keyboardType="decimal-pad" />

@@ -5,7 +5,7 @@
 
 import { MITRA } from '../config/mitra.js';
 import { catat, errorJaringan, errorJejakTumbuh, errorMitra, ErrorRamah, PESAN } from '../utils/pesanError.js';
-import { keServer, tanggalKeServer } from '../utils/waktu.js';
+import { tanggalKeServer } from '../utils/waktu.js';
 
 export const API_URL = process.env.EXPO_PUBLIC_API_URL || 'https://jejaktumbuh.stei.fun/api';
 const TIMEOUT = 15000;
@@ -78,11 +78,10 @@ const aman = (v) => String(v ?? '').replace(/['"\\]/g, '');
 const daftar = async (path, opts) => (await own(path, opts))?.items || [];
 
 // ---------- Akun (growth-service) ----------
-export function register({ name, email, password }) {
-  return own('/auth/records', {
-    method: 'POST',
-    body: { name, email, password, passwordConfirm: password },
-  });
+// body dari bodyDaftar (utils/akunPeran.js): role dan field profil peran. Dokter dan petugas
+// berstatus menunggu_verifikasi sampai admin menyetujui.
+export function register(body) {
+  return own('/auth/records', { method: 'POST', body });
 }
 
 export function login(email, password) {
@@ -119,25 +118,83 @@ export function getChild(token, id) {
   return own(`/children/${id}`, { token });
 }
 
-export function createChild(token, { name, birthDate, sex, facilityId }) {
+// Kontrak 1.4.2: facility_id anak TIDAK boleh dikirim lewat /children (403). Faskes diajukan lewat
+// /facility-links (ajukanHubungFaskes) dan diisi server setelah petugas menerima.
+export function createChild(token, { name, birthDate, sex }) {
   return own('/children', {
     method: 'POST',
     token,
-    body: { name, birth_date: tanggalKeServer(birthDate), sex, ...(facilityId ? { facility_id: facilityId } : {}) },
+    body: { name, birth_date: tanggalKeServer(birthDate), sex },
   });
 }
 
 // facility_id "" mengosongkan puskesmas (sudah diuji di staging; field ini belum tertulis di kontrak PATCH)
-export function updateChild(token, id, { name, birthDate, sex, facilityId }) {
+export function updateChild(token, id, { name, birthDate, sex }) {
   return own(`/children/${id}`, {
     method: 'PATCH',
     token,
-    body: { name, birth_date: tanggalKeServer(birthDate), sex, facility_id: facilityId || '' },
+    body: { name, birth_date: tanggalKeServer(birthDate), sex },
   });
 }
 
 export function deleteChild(token, id) {
   return own(`/children/${id}`, { method: 'DELETE', token });
+}
+
+// Dokter: profil dokter (tempat praktik, biaya, area, layanan yang dibuka). Akun lain dibalas 403.
+// Jam konsultasi dan jam dokter ke rumah diubah lewat /service-hours.
+export function updateDoctorProfile(token, id, { spesialisasi, tempatPraktik, biayaKonsultasi, biayaHomeService, areaLayanan, terimaKonsultasi, terimaHomeService }) {
+  return own(`/auth/records/${id}`, {
+    method: 'PATCH',
+    token,
+    body: {
+      spesialisasi,
+      tempat_praktik: tempatPraktik,
+      biaya_konsultasi: biayaKonsultasi,
+      biaya_home_service: biayaHomeService,
+      area_layanan: areaLayanan,
+      terima_konsultasi: terimaKonsultasi,
+      terima_home_service: terimaHomeService,
+    },
+  });
+}
+
+// ---------- Jam layanan faskes dan jam praktik dokter (kontrak 1.4.2, /service-hours) ----------
+// Baca tanpa login. serviceId: jam satu layanan faskes. doctorId (+ keperluan): jam praktik dokter.
+export function getServiceHours({ serviceId, doctorId, keperluan } = {}) {
+  const syarat = [
+    serviceId ? `service='${aman(serviceId)}'` : '',
+    doctorId ? `doctor='${aman(doctorId)}'` : '',
+    keperluan ? `keperluan='${aman(keperluan)}'` : '',
+  ].filter(Boolean).join(' && ');
+  return daftar(`/service-hours?perPage=200${syarat ? `&filter=${q(syarat)}` : ''}`);
+}
+// body dari bodyJam (utils/jamLayanan.js)
+export function createServiceHour(token, body) {
+  return own('/service-hours', { method: 'POST', token, body });
+}
+export function updateServiceHour(token, id, body) {
+  return own(`/service-hours/${id}`, { method: 'PATCH', token, body });
+}
+export function deleteServiceHour(token, id) {
+  return own(`/service-hours/${id}`, { method: 'DELETE', token });
+}
+
+// ---------- Penghubungan anak ke faskes (kontrak 1.4.2) ----------
+// Orang tua: semua pengajuan anaknya. Petugas: pengajuan ke fasilitasnya (menunggu / diterima).
+export function getFacilityLinks(token, { status, childId } = {}) {
+  const syarat = [status ? `status='${aman(status)}'` : '', childId ? `child='${aman(childId)}'` : ''].filter(Boolean).join(' && ');
+  const filter = syarat ? `&filter=${q(syarat)}` : '';
+  return daftar(`/facility-links?sort=-created&perPage=200${filter}`, { token });
+}
+// Pengajuan menunggu sebelumnya untuk anak itu otomatis dibatalkan server; hubungan lama tetap berlaku
+// sampai yang baru diterima.
+export function ajukanHubungFaskes(token, { childId, facilityId }) {
+  return own('/facility-links', { method: 'POST', token, body: { child: childId, facility_id: facilityId } });
+}
+// Petugas: diterima / ditolak (alasan wajib). Orang tua: dibatalkan (menunggu) / dilepas (diterima).
+export function ubahHubungFaskes(token, id, { status, alasan }) {
+  return own(`/facility-links/${id}`, { method: 'PATCH', token, body: { status, ...(alasan ? { alasan } : {}) } });
 }
 
 // ---------- Pengukuran + status gizi (growth-service, wajib login) ----------
@@ -262,22 +319,38 @@ export function getAppointment(token, id) {
   return own(`/appointments/${id}`, { token });
 }
 
-// waktu: Date (lokal), dikirim sebagai UTC
-export function createAppointment(token, { childId, facilityId, serviceId, waktu, notes }) {
+// Kontrak 1.4.2: service wajib; scheduled_at = `mulai` slot dari GET /service-slots (UTC) apa adanya.
+export function createAppointment(token, { childId, facilityId, serviceId, scheduledAt, notes }) {
   return own('/appointments', {
     method: 'POST',
     token,
     body: {
       child: childId,
       facility_id: facilityId,
-      ...(serviceId ? { service: serviceId } : {}),
-      scheduled_at: keServer(waktu),
+      service: serviceId,
+      scheduled_at: scheduledAt,
       ...(notes ? { notes } : {}),
     },
   });
 }
 
-// Petugas: dikonfirmasi / ditolak (alasan wajib) / selesai. Orang tua: dibatalkan.
+// Slot tersedia satu layanan faskes (tanpa login). Respons { service, items: [{ mulai (UTC), tanggal, hari, jam (WIB) }] }.
+// Kirim `mulai` apa adanya sebagai scheduled_at.
+export function getServiceSlots(serviceId) {
+  return own(`/service-slots?service=${q(serviceId)}`);
+}
+
+// Pindah jadwal (orang tua atau petugas) ke slot lain layanan yang sama. Tidak bersamaan dengan ubah status.
+export function pindahJadwal(token, id, scheduledAt) {
+  return own(`/appointments/${id}`, { method: 'PATCH', token, body: { scheduled_at: scheduledAt } });
+}
+
+// Orang tua, jadwal wajib yang sudah dikonfirmasi: konfirmasi hadir (tidak bisa ditarik)
+export function konfirmasiHadir(token, id) {
+  return own(`/appointments/${id}`, { method: 'PATCH', token, body: { konfirmasi_orang_tua: 'hadir' } });
+}
+
+// Petugas: dikonfirmasi / ditolak (alasan wajib) / selesai / dibatalkan (jadwal wajib). Orang tua: dibatalkan.
 export function updateAppointmentStatus(token, id, { status, statusNote }) {
   return own(`/appointments/${id}`, {
     method: 'PATCH', token, body: { status, ...(statusNote ? { status_note: statusNote } : {}) },

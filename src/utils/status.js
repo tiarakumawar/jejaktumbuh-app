@@ -41,11 +41,15 @@ export const infoStatus = (peta, status) => peta[status] || { label: status || '
 // Jadwal wajib tidak bisa dibatalkan orang tua (kontrak 1.4.0, dibalas 403).
 export const bisaBatalJadwal = (a) => a?.jenis !== 'wajib' && (a?.status === 'menunggu' || a?.status === 'dikonfirmasi');
 
-// Aksi petugas per status jadwal
+// Aksi petugas per jadwal (kontrak 1.4.2, PATCH /appointments/{id}):
+// - tambahan: menunggu -> dikonfirmasi / ditolak (alasan wajib); dikonfirmasi -> selesai / ditolak.
+// - wajib: menunggu -> dikonfirmasi / dibatalkan; dikonfirmasi -> selesai / dibatalkan.
+// - keduanya: pindah ke slot lain selama menunggu atau dikonfirmasi; 'ukur' = catat pengukuran lewat jadwal
+//   (POST /measurements dengan appointment, hanya jadwal dikonfirmasi; jadwal otomatis selesai).
 export function aksiPetugasJadwal(a) {
-  if (a?.status === 'menunggu') return ['dikonfirmasi', 'ditolak'];
-  if (a?.status === 'dikonfirmasi') return ['selesai', 'ditolak'];
-  return [];
+  if (!['menunggu', 'dikonfirmasi'].includes(a?.status)) return [];
+  const henti = a.jenis === 'wajib' ? 'dibatalkan' : 'ditolak';
+  return a.status === 'menunggu' ? ['dikonfirmasi', henti, 'pindah'] : ['ukur', 'selesai', henti, 'pindah'];
 }
 
 // Orang tua boleh membatalkan home service hanya sebelum diterima dokter (dan belum lunas)
@@ -54,6 +58,16 @@ export const bisaBatalHome = (h) => h?.status === 'menunggu' && h?.payment_statu
 // Bayar (simulasi) setelah pesanan diterima dokter, selama belum lunas
 export const bisaBayarHome = (h) => (h?.status === 'diterima' || h?.status === 'selesai') && h?.payment_status !== 'lunas';
 
+// Bagian daftar pesanan di tab dokter. Kontrak 1.4.0+: dokter hanya melihat pesanan yang memilih dirinya.
+export const BAGIAN_HOME_DOKTER = [['menunggu', 'Menunggu'], ['diterima', 'Diterima'], ['selesai', 'Selesai'], ['ditolak', 'Ditolak']];
+export function cocokHomeDokter(bagian, h, dokterId) {
+  if (bagian === 'menunggu') return h?.status === 'menunggu' && !h?.doctor && h?.rejected_by !== dokterId;
+  if (bagian === 'diterima') return h?.status === 'diterima' && h?.doctor === dokterId;
+  if (bagian === 'selesai') return h?.status === 'selesai' && h?.doctor === dokterId;
+  if (bagian === 'ditolak') return h?.rejected_by === dokterId || (h?.status === 'ditolak' && h?.assigned_doctor === dokterId);
+  return false;
+}
+
 // Aksi dokter per pesanan. dokterId: id akun dokter yang login
 export function aksiDokterHome(h, dokterId) {
   if (h?.status === 'menunggu' && !h?.doctor && h?.rejected_by !== dokterId) return ['diterima', 'ditolak'];
@@ -61,11 +75,13 @@ export function aksiDokterHome(h, dokterId) {
   return [];
 }
 
-// Konsultasi masih bisa dibalas oleh orang tua pemilik atau dokter yang menangani (atau dokter mana pun selama terbuka)
+// Konsultasi masih bisa dibalas oleh orang tua pemilik atau dokter yang dipilih.
+// Kontrak 1.4.0+: `doctor` diisi sejak konsultasi dibuka, jadi konsultasi terbuka yang ditujukan ke dokter ini
+// bisa dibalas (balasan pertama mengubah status menjadi ditangani). Konsultasi lama tanpa dokter juga bisa.
 export function bisaBalasKonsul(k, role, userId) {
   if (!k || k.status === 'ditutup') return false;
   if (role === 'orang_tua') return true;
-  if (role === 'dokter') return k.status === 'terbuka' ? !k.doctor : k.doctor === userId;
+  if (role === 'dokter') return k.status === 'terbuka' ? (!k.doctor || k.doctor === userId) : k.doctor === userId;
   return false;
 }
 

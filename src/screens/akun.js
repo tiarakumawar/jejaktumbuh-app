@@ -119,7 +119,7 @@ function BarisAnak({ anak, temaUntuk, onBuka, onTambah }) {
 
 export function AkunScreen({ navigation }) {
   const isiTab = useIsiTab(); // jarak bawah setinggi tab bar
-  const { auth, logout, role } = useAuth();
+  const { auth, logout, role, statusAkun } = useAuth();
   const { anak, terpilih, temaUntuk } = useAnak();
   const u = auth.user;
   const orangTua = role === 'orang_tua';
@@ -162,7 +162,9 @@ export function AkunScreen({ navigation }) {
               <TombolIkon icon="edit" size={30} warna={C.white} label="Ubah profil" onPress={() => navigation.navigate('EditProfil')} />
             </View>
             <View style={{ marginTop: 6, backgroundColor: orangTua ? C.greenLight : C.blueLight, borderRadius: 999, paddingHorizontal: 10, paddingVertical: 3 }}>
-              <Text style={{ fontFamily: F.semibold, fontSize: 12, color: orangTua ? '#1B6B45' : '#1F4F8F' }}>{NAMA_PERAN[role] || role}</Text>
+              <Text style={{ fontFamily: F.semibold, fontSize: 12, color: orangTua ? '#1B6B45' : '#1F4F8F' }}>
+                {NAMA_PERAN[role] || role}{statusAkun === 'menunggu' ? ' · menunggu verifikasi' : statusAkun === 'ditolak' ? ' · ditolak' : ''}
+              </Text>
             </View>
             <Kontak email={u.email} telepon={u.phone}
               tambahan={role === 'petugas' ? (namaFasilitas || 'Memuat nama fasilitas...') : ''} />
@@ -184,6 +186,13 @@ export function AkunScreen({ navigation }) {
           <Menu icon="edit" tone="blue" label="Ubah profil" onPress={() => navigation.navigate('EditProfil')} />
           <Menu icon="lock" tone="orange" label="Ganti password" onPress={() => navigation.navigate('GantiPassword')} />
           {orangTua ? <Menu icon="baby" tone="green" label="Data anak" onPress={() => navigation.navigate('Anakku')} /> : null}
+          {/* Profil dokter dan jam praktik terbuka setelah akun dokter diverifikasi admin */}
+          {role === 'dokter' && statusAkun === 'aktif' ? (
+            <>
+              <Menu icon="heart" tone="green" label="Profil dokter" onPress={() => navigation.navigate('ProfilDokter')} />
+              <Menu icon="clock" tone="blue" label="Jam praktik" onPress={() => navigation.navigate('JamPraktik')} />
+            </>
+          ) : null}
           <Menu icon="info" tone="yellow" label="Tentang JejakTumbuh" buka={tentang} onPress={() => setTentang((v) => !v)} />
           {tentang ? (
             <View style={{ paddingHorizontal: 8, paddingBottom: 8, paddingTop: 4 }}>

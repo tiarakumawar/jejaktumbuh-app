@@ -5,7 +5,10 @@ import { useAuth } from '../context/AuthContext';
 import { pesanUntukPengguna } from '../utils/pesanError';
 import { teksAjakMasuk } from '../utils/menu';
 import { Icon } from '../components/icons';
-import { AppBar, Bubble, Button, C, Card, Dekor, F, Field, InfoBox, Maskot, Screen, s } from '../components/ui';
+import { AppBar, Bubble, Button, C, Card, Dekor, F, Field, IconBox, InfoBox, Loading, Maskot, Screen, s, useIsiTab } from '../components/ui';
+import { KolomFasilitas } from '../components/pilihFasilitas';
+import { MaskotHidup } from '../components/gerak';
+import { bodyDaftar, PERAN_DAFTAR, statusAkun, teksStatusAkun, validasiPeran } from '../utils/akunPeran';
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -122,14 +125,67 @@ export function LoginScreen({ navigation }) {
   );
 }
 
+// Kotak centang kecil (persetujuan dan pilihan layanan dokter)
+function Centang({ aktif, onPress, teks }) {
+  return (
+    <Pressable onPress={onPress} style={{ flexDirection: 'row', gap: 10, alignItems: 'flex-start', marginBottom: 12 }}
+      accessibilityRole="checkbox" accessibilityState={{ checked: aktif }} accessibilityLabel={teks}>
+      <View style={{
+        width: 24, height: 24, borderRadius: 8, alignItems: 'center', justifyContent: 'center',
+        backgroundColor: aktif ? C.primary : C.white, borderWidth: aktif ? 0 : 1.5, borderColor: C.border,
+      }}>
+        {aktif ? <Icon name="check" size={18} color={C.text} /> : null}
+      </View>
+      <Text style={[s.muted, { flex: 1, lineHeight: 20, color: C.text }]}>{teks}</Text>
+    </Pressable>
+  );
+}
+
+// Kartu pilihan peran saat daftar
+function PilihPeran({ value, onChange }) {
+  return (
+    <View style={{ gap: 10, marginBottom: 18 }} accessibilityRole="radiogroup">
+      {PERAN_DAFTAR.map((p) => {
+        const aktif = value === p.kode;
+        return (
+          <Pressable key={p.kode} onPress={() => onChange(p.kode)} accessibilityRole="radio" accessibilityState={{ selected: aktif }}
+            style={({ pressed }) => [s.row, {
+              gap: 12, padding: 12, borderRadius: 20, borderWidth: 2,
+              borderColor: aktif ? C.primary : C.border, backgroundColor: aktif ? C.primaryLight : C.white,
+            }, pressed && { opacity: 0.85 }]}>
+            <IconBox name={p.icon} tone={aktif ? 'yellow' : 'blue'} size={42} iconSize={20} radius={14} />
+            <View style={{ flex: 1 }}>
+              <Text style={s.h3}>{p.judul}</Text>
+              <Text style={s.small}>{p.teks}</Text>
+            </View>
+            <View style={{
+              width: 22, height: 22, borderRadius: 11, borderWidth: 2, borderColor: aktif ? C.text : C.border,
+              alignItems: 'center', justifyContent: 'center',
+            }}>
+              {aktif ? <View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: C.text }} /> : null}
+            </View>
+          </Pressable>
+        );
+      })}
+    </View>
+  );
+}
+
 export function RegisterScreen({ navigation }) {
   const { register } = useAuth();
+  const [peran, setPeran] = useState('orang_tua');
   const [form, setForm] = useState({ name: '', email: '', password: '', confirm: '' });
+  // Isian khusus dokter dan petugas (lihat utils/akunPeran.js)
+  const [isian, setIsian] = useState({
+    fasilitas: null, spesialisasi: '', tempatPraktik: '', terimaKonsultasi: true, biayaKonsultasi: '',
+    terimaHomeService: false, areaLayanan: '', biayaHomeService: '',
+  });
   const [setuju, setSetuju] = useState(false);
   const [errors, setErrors] = useState({});
   const [serverError, setServerError] = useState('');
   const [loading, setLoading] = useState(false);
   const set = (k) => (v) => setForm((f) => ({ ...f, [k]: v }));
+  const setI = (k) => (v) => setIsian((f) => ({ ...f, [k]: v }));
 
   function validate() {
     const e = {};
@@ -138,6 +194,7 @@ export function RegisterScreen({ navigation }) {
     if (form.password.length < 8) e.password = 'Kata sandi minimal 8 karakter.';
     if (form.confirm !== form.password) e.confirm = 'Konfirmasi kata sandi tidak sama.';
     if (!setuju) e.setuju = 'Centang persetujuan untuk melanjutkan.';
+    Object.assign(e, validasiPeran(peran, isian));
     setErrors(e);
     return Object.keys(e).length === 0;
   }
@@ -147,44 +204,77 @@ export function RegisterScreen({ navigation }) {
     if (!validate()) return;
     setLoading(true);
     try {
-      await register({ name: form.name.trim(), email: form.email.trim().toLowerCase(), password: form.password });
+      await register(bodyDaftar(peran, { name: form.name.trim(), email: form.email.trim().toLowerCase(), password: form.password }, isian));
     } catch (e) {
       if (e.fields) {
         const f = e.fields;
-        setErrors({ name: f.name, email: f.email, password: f.password, confirm: f.passwordConfirm });
+        setErrors({
+          name: f.name, email: f.email, password: f.password, confirm: f.passwordConfirm, fasilitas: f.facility_id,
+          spesialisasi: f.spesialisasi, areaLayanan: f.area_layanan, biayaHomeService: f.biaya_home_service,
+        });
       } else setServerError(pesanUntukPengguna(e));
     } finally {
       setLoading(false);
     }
   }
 
+  const persetujuan = peran === 'orang_tua'
+    ? 'Saya setuju data anak disimpan untuk keperluan pemantauan tumbuh kembang.'
+    : 'Saya setuju data akun diperiksa admin JejakTumbuh sebelum dipakai.';
+
   return (
     <Shell hiasan={<Dekor nama="daftar-lingkaran" width={220} height={220} style={{ right: -40, top: -60 }} />}>
       <AppBar title="Buat Akun" onBack={() => navigation.goBack()} />
-      <Text style={[s.muted, { fontSize: 13, lineHeight: 20, marginBottom: 18 }]}>
-        Isi data di bawah, biar kami bisa bantu pantau tumbuh kembang si kecil.
+      <Text style={[s.muted, { fontSize: 13, lineHeight: 20, marginBottom: 14 }]}>
+        Daftar sebagai siapa?
       </Text>
+      <PilihPeran value={peran} onChange={(p) => { setPeran(p); setErrors({}); }} />
       <Field label="Nama lengkap" icon="user" value={form.name} onChangeText={set('name')} error={errors.name}
-        placeholder="Nama lengkap" />
+        placeholder={peran === 'dokter' ? 'Contoh: dr. Andi Pratama' : 'Nama lengkap'} />
       <Field label="Email" icon="mail" value={form.email} onChangeText={set('email')} error={errors.email}
         placeholder="nama@email.com" autoCapitalize="none" keyboardType="email-address" />
       <PasswordField label="Kata sandi" value={form.password} onChangeText={set('password')} error={errors.password}
         placeholder="Minimal 8 karakter" />
       <PasswordField label="Ulangi kata sandi" value={form.confirm} onChangeText={set('confirm')} error={errors.confirm}
         placeholder="Ketik ulang kata sandi" />
-      <Pressable onPress={() => setSetuju((v) => !v)} style={{ flexDirection: 'row', gap: 10, alignItems: 'flex-start' }}
-        accessibilityRole="checkbox" accessibilityState={{ checked: setuju }}>
-        <View style={{
-          width: 24, height: 24, borderRadius: 8, alignItems: 'center', justifyContent: 'center',
-          backgroundColor: setuju ? C.primary : C.white, borderWidth: setuju ? 0 : 1.5, borderColor: C.border,
-        }}>
-          {setuju ? <Icon name="check" size={18} color={C.text} /> : null}
-        </View>
-        <Text style={[s.muted, { flex: 1, lineHeight: 18 }]}>
-          Saya setuju data anak disimpan untuk keperluan pemantauan tumbuh kembang.
-        </Text>
-      </Pressable>
-      {errors.setuju ? <Text style={s.error}>{errors.setuju}</Text> : null}
+
+      {peran === 'petugas' ? (
+        <KolomFasilitas label="Faskes tempat bertugas" value={isian.fasilitas} onChange={setI('fasilitas')} bolehKosong={false}
+          error={errors.fasilitas} placeholder="Pilih faskes" />
+      ) : null}
+
+      {peran === 'dokter' ? (
+        <>
+          <Field label="Spesialisasi" icon="heart" value={isian.spesialisasi} onChangeText={setI('spesialisasi')}
+            error={errors.spesialisasi} placeholder="Contoh: Dokter umum" />
+          <Field label="Tempat praktik (boleh kosong)" icon="puskesmas" value={isian.tempatPraktik} onChangeText={setI('tempatPraktik')}
+            placeholder="Nama klinik, faskes, atau praktik mandiri" />
+          <Text style={s.label}>Layanan yang kamu buka</Text>
+          <Centang aktif={isian.terimaKonsultasi} onPress={() => setI('terimaKonsultasi')(!isian.terimaKonsultasi)} teks="Konsultasi lewat pesan" />
+          {isian.terimaKonsultasi ? (
+            <Field label="Biaya konsultasi dalam rupiah (boleh kosong)" icon="file" value={isian.biayaKonsultasi}
+              onChangeText={setI('biayaKonsultasi')} keyboardType="number-pad" placeholder="Contoh: 50000"
+              hint="Kosong berarti tampil sebagai Biaya belum dicantumkan." />
+          ) : null}
+          <Centang aktif={isian.terimaHomeService} onPress={() => setI('terimaHomeService')(!isian.terimaHomeService)} teks="Dokter ke rumah" />
+          {isian.terimaHomeService ? (
+            <>
+              <Field label="Area kunjungan" icon="map-pin" value={isian.areaLayanan} onChangeText={setI('areaLayanan')}
+                error={errors.areaLayanan} placeholder="Contoh: Coblong, Kota Bandung" />
+              <Field label="Biaya kunjungan dalam rupiah" icon="file" value={isian.biayaHomeService} onChangeText={setI('biayaHomeService')}
+                error={errors.biayaHomeService} keyboardType="number-pad" placeholder="Contoh: 150000" />
+            </>
+          ) : null}
+          {errors.layanan ? <Text style={[s.error, { marginTop: -6, marginBottom: 12 }]}>{errors.layanan}</Text> : null}
+        </>
+      ) : null}
+
+      {peran !== 'orang_tua' ? (
+        <InfoBox icon="clock" style={{ marginBottom: 16 }}
+          text="Akun dokter dan petugas diperiksa admin dulu. Kamu tetap bisa masuk, dan fitur untuk peranmu terbuka setelah akun disetujui." />
+      ) : null}
+      <Centang aktif={setuju} onPress={() => setSetuju((v) => !v)} teks={persetujuan} />
+      {errors.setuju ? <Text style={[s.error, { marginTop: -6 }]}>{errors.setuju}</Text> : null}
       {serverError ? <Text style={[s.error, { marginTop: 12 }]}>{serverError}</Text> : null}
       <View style={[s.row, { gap: 6, marginTop: 24, marginBottom: 24 }]}>
         <Maskot pose="halo" size={76} />
@@ -193,6 +283,50 @@ export function RegisterScreen({ navigation }) {
       <Button title="Daftar" onPress={submit} loading={loading} />
       <TautanBawah teks="Sudah punya akun?" aksi="Masuk" onPress={() => navigation.navigate('Login')} />
     </Shell>
+  );
+}
+
+// Layar status untuk dokter dan petugas yang belum aktif (menggantikan tab peran sampai akun disetujui)
+export function StatusAkunScreen() {
+  const { auth, segarkanAkun, logout } = useAuth();
+  const isiTab = useIsiTab();
+  const [cek, setCek] = useState(false);
+  const [pesan, setPesan] = useState('');
+  const t = teksStatusAkun(auth?.user);
+  if (!t) return <Screen><Loading /></Screen>;
+  async function cekLagi() {
+    setCek(true);
+    setPesan('');
+    try {
+      const u = await segarkanAkun();
+      if (u && statusAkun(u) !== 'aktif') setPesan(u.status_akun === 'ditolak' ? '' : 'Akun masih dalam pemeriksaan. Coba cek lagi nanti.');
+    } catch (e) {
+      setPesan(pesanUntukPengguna(e));
+    } finally {
+      setCek(false);
+    }
+  }
+  const ditolak = statusAkun(auth?.user) === 'ditolak';
+  return (
+    <Screen>
+      <ScrollView contentContainerStyle={[s.content, isiTab, { flexGrow: 1, justifyContent: 'center' }]}>
+        <View style={{ alignItems: 'center' }}>
+          <MaskotHidup pose={t.pose} size={140} />
+          <Text style={[s.h1, { textAlign: 'center', marginTop: 12 }]}>{t.judul}</Text>
+          <Text style={[s.muted, { textAlign: 'center', fontSize: 15, lineHeight: 22, marginTop: 8, color: C.text }]}>{t.teks}</Text>
+        </View>
+        {ditolak ? (
+          <InfoBox tone="orange" icon="alert" style={{ marginTop: 18 }}
+            text="Kalau datamu sudah diperbaiki, hubungi admin JejakTumbuh atau daftar ulang dengan email lain." />
+        ) : (
+          <InfoBox icon="info" style={{ marginTop: 18 }}
+            text="Sambil menunggu, kamu bisa melengkapi profil di tab Akun." />
+        )}
+        {pesan ? <Text style={[s.muted, { textAlign: 'center', marginTop: 12, color: C.text }]}>{pesan}</Text> : null}
+        <Button title="Cek lagi" onPress={cekLagi} loading={cek} style={{ marginTop: 18 }} />
+        <Button title="Keluar" variant="danger" onPress={logout} style={{ marginTop: 12 }} />
+      </ScrollView>
+    </Screen>
   );
 }
 

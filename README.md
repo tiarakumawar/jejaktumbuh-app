@@ -42,8 +42,9 @@ Navigasi memakai **Stack** (detail, form) dan **Bottom Tab** yang berbeda per pe
 |---|---|---|
 | Tamu (belum login) | tanpa tab, mulai dari beranda tamu | sapaan, tombol Masuk dan Daftar, 4 menu (Cek Jajan, Kuis, Fasilitas, Artikel), Tips hari ini, Artikel terbaru |
 | Orang tua | Beranda, Anakku, Fasilitas, Agenda, Akun | sapaan sesuai waktu, kartu anak yang bisa digeser (warna tema, hitung mundur periksa), 4 menu (Cek Jajan, Konsultasi, Dokter, Kuis), kartu jadwal pemeriksaan, Tips sesuai umur anak, Artikel terbaru; pengukuran dan status gizi, puskesmas per anak, layanan fasilitas, jadwal pemeriksaan (layanan wajib dipilih), home service dengan pembayaran simulasi, konsultasi, riwayat jajan |
-| Petugas | Jadwal, Layanan, Anak, Akun | konfirmasi/tolak/selesaikan jadwal di fasilitasnya, kelola layanan fasilitas, data dasar anak (hanya-baca) |
-| Dokter | Home Service, Konsultasi, Pasien, Akun | terima/tolak/selesaikan pesanan, ambil dan balas konsultasi, data anak terkait (hanya-baca) |
+| Petugas | Jadwal, Layanan, Anak, Akun | konfirmasi, tolak, batalkan (jadwal wajib), pindah, catat pengukuran, dan selesaikan jadwal di fasilitasnya; kelola layanan dan jam layanan; terima atau tolak pengajuan penghubungan anak; data dasar anak (hanya-baca) |
+| Dokter | Home Service, Konsultasi, Pasien, Akun | pesanan dokter ke rumah (menunggu, diterima, selesai, ditolak), balas konsultasi, data anak terkait (hanya-baca); Akun: Profil dokter dan Jam praktik |
+| Dokter / petugas belum diverifikasi | Status, Akun | layar "Akun sedang diverifikasi" atau "Akun ditolak" beserta alasan; aksi peran terkunci sampai admin menyetujui |
 
 Catatan perilaku:
 
@@ -57,9 +58,17 @@ Catatan perilaku:
 - **Tips** berganti tiap hari dan mengikuti umur anak yang sedang tampil di kartu (0-2, 2-5, 5-12, 12-18 tahun; kalau
   belum ada, tips umum). Setiap tips diringkas dari artikel yang ada di aplikasi, mencantumkan sumber, dan paling
   banyak 72 huruf supaya muat 2 baris (`src/utils/tips.js`). Jangan menambah tips tanpa artikel sumber.
-- Hitung mundur pemeriksaan hanya ada di kartu Pemeriksaan di bawah menu Beranda, dari `GET /next-checkup` (jadwal wajib
-  berikutnya) lewat `ringkasJadwalBerikutnya` di `src/utils/jadwal.js`. Tanpa jadwal, kartu disembunyikan. Kartu anak
-  hanya memuat status gizi.
+- Daftar akun memilih peran: orang tua (langsung aktif), dokter (spesialisasi, tempat praktik, layanan dan biaya), atau
+  petugas faskes (faskes tempat bertugas). Body dibuat `bodyDaftar` di `src/utils/akunPeran.js`. Status verifikasi dibaca
+  dari `status_akun` dan disegarkan lewat `auth-refresh` (tombol Cek lagi).
+- Anak dihubungkan ke faskes lewat `/facility-links` (kontrak 1.4.2). `facility_id` anak tidak pernah dikirim ke
+  `/children` (server membalas 403). Tambah anak dengan faskes mengirim pengajuan otomatis setelah anak dibuat. Profil
+  Anak punya kartu Faskes: belum terhubung, menunggu persetujuan, terhubung (ganti atau lepas), atau ditolak dengan
+  alasan. Faskes lama tetap berlaku sampai pengajuan baru diterima (`src/utils/faskesAnak.js`).
+- Kartu **Jadwal terdekat** di Beranda: satu baris per anak (warna tema, faskes, hari, jam WIB), urut dari yang terdekat,
+  maksimal 3 baris lalu Lihat semua ke Agenda. Sumber: `GET /next-checkup` per anak, `GET /appointments`, dan
+  `GET /facility-links` (`susunJadwalTerdekat` di `src/utils/jadwalTerdekat.js`). Anak tanpa jadwal tampil sebagai belum
+  terhubung (tombol Hubungkan), menunggu persetujuan, atau belum ada jadwal. Kartu anak hanya memuat status gizi.
 - Kartu anak (Beranda, Profil Anak, Anakku) memakai komponen `KartuAnak` yang sama: jerapah maskot (pose status
   gizi, persegi 100x100) diperbesar di kiri dengan proporsi asli; badannya terpotong rapi oleh tepi bawah kartu.
   Nama, umur, badge, dan baris angka satu kelompok di tengah sisi kanan.
@@ -68,8 +77,8 @@ Catatan perilaku:
   ceria (normal), khawatir (gizi kurang, pendek, buruk, atau lebih), meteran (belum ada pengukuran).
 - Badge status gizi berwarna penuh (`src/utils/statusGizi.js`): hijau, oranye, atau merah lembut, dengan kontras
   teks minimal 4,5 yang dites.
-- Kartu Pemeriksaan di Beranda berwarna oranye untuk jadwal hari ini atau besok, kuning untuk 2-7 hari lagi
-  (`tampilanJadwal` di `src/utils/jadwal.js`).
+- Baris Jadwal terdekat berwarna oranye penuh untuk jadwal hari ini atau besok, kuning untuk 2-7 hari lagi
+  (`tingkatJadwal` di `src/utils/jadwalTerdekat.js`, selisih hari kalender WIB).
 - Detail jadwal wajib punya pilihan Cara pemeriksaan: di fasilitas atau ukur sendiri. Ukur sendiri hanya bisa dipilih
   pada hari pemeriksaan (tanggal WIB) dan menampilkan panduan dari `GET /panduan-ukur` sebelum form Catat Pengukuran
   yang mengirim appointment jadwal itu.
@@ -85,7 +94,15 @@ Catatan perilaku:
   Dokter ke Rumah memilih slot dari `GET /doctors/{id}/slots` sebagai chip tanggal dan jam WIB; `mulai` slot (UTC)
   dikirim apa adanya sebagai `scheduled_at`. Biaya hanya ditampilkan dari profil dokter. Kedua form menerima
   parameter `doctor` (objek atau id) supaya dokter langsung terpilih.
-- Detail Jadwal: tombol Batalkan hanya untuk jadwal tambahan; jadwal wajib menampilkan catatan untuk menghubungi puskesmas.
+- Buat jadwal tambahan: layanan wajib dipilih, lalu chip tanggal dan jam dari `GET /service-slots` (WIB); `mulai`
+  dikirim apa adanya sebagai `scheduled_at`. Slot penuh, lewat, atau direbut (409) memuat ulang slot.
+- Detail Jadwal (orang tua): Konfirmasi hadir dan Pindah jadwal sesuai `aksi` dari `GET /next-checkup` untuk jadwal wajib
+  terdekat, atau aturan kontrak untuk jadwal lain (`aksiOrangTuaJadwal`). Batalkan hanya untuk jadwal tambahan.
+  Lembar pindah jadwal (`src/components/pindahJadwal.js`) dipakai orang tua dan petugas.
+- Jam layanan faskes (petugas, per layanan) dan jam praktik dokter (konsultasi dan dokter ke rumah) diatur lewat
+  `/service-hours` dengan pemilih hari dan jam WIB (`src/screens/jamPraktik.js`, aturan di `src/utils/jamLayanan.js`).
+  Aplikasi memeriksa sendiri bahwa rentang jam habis dibagi lama slot, karena server staging 1.4.2 masih menerima
+  rentang yang tidak habis dibagi untuk jam dokter ke rumah.
 - Semua layar bertab memakai `useIsiTab()` (`ui.js`): jarak bawah konten setinggi tab bar melayang + safe area.
 - Kontrak backend 1.4.0 mewajibkan dokter dipilih untuk konsultasi dan home service. Sampai pilihan dokter dibuat,
   form menampilkan pesan ramah (`PESAN.perluPilihDokter`) dengan tombol Coba lagi.
@@ -125,6 +142,10 @@ Semua layar memakai komponen di `src/components/ui.js` supaya ukuran dan jarak s
 | `src/utils/pengukuran.js` | posisi ukur bawaan, appointment untuk ukur mandiri, info tinggi terkoreksi |
 | `src/utils/dokter.js` | slot dokter per tanggal, UTC ke WIB, teks biaya |
 | `src/utils/profil.js` | kartu profil Akun: warna inisial anak |
+| `src/utils/akunPeran.js` | daftar akun per peran dan status verifikasi |
+| `src/utils/faskesAnak.js` | keadaan penghubungan anak ke faskes |
+| `src/utils/jadwalTerdekat.js` | baris kartu Jadwal terdekat di Beranda |
+| `src/utils/jamLayanan.js` | validasi dan body jam layanan / jam praktik |
 | `src/utils/poseMaskot.js` | pose maskot sesuai status gizi |
 | `src/utils/statusGizi.js` | tingkat, label, dan warna badge status gizi |
 | `src/utils/konsultasi.js` | pembagian daftar konsultasi di tab dokter (kontrak lama dan 1.4.0) |
