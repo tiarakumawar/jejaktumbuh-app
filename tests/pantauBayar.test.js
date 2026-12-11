@@ -5,7 +5,8 @@ import {
 } from '../src/utils/konsulBayar.js';
 import { bisaBalasKonsul, bisaTutupKonsul } from '../src/utils/status.js';
 import {
-  adaHalamanLagi, gabungHalaman, kartuFaskes, kartuPantau, labelStatusPantau, pathPantau, ringkasFaskes, saringanJenis, teksJamLayanan,
+  adaHalamanLagi, gabungHalaman, gridDua, kartuFaskes, kartuPantau, kotakFaskes, labelStatusPantau, pathPantau, ringkasFaskes, saringanJenis,
+  stripBayar, teksJamLayanan,
 } from '../src/utils/pantau.js';
 
 // Contoh respons kontrak 1.5.1 (POST /consultations)
@@ -92,7 +93,7 @@ test('kartu pantau hanya memakai field kontrak, tanpa data kesehatan', () => {
   });
   assert.equal(k.judul, 'S***i · 8 tahun');
   assert.deepEqual(k.baris.map((b) => b.teks), ['Orang tua: Tiara', 'Dokter: dr. Demo JejakTumbuh', '2 pesan']);
-  assert.equal(k.bayar, null);
+  assert.deepEqual(k.strip, { nada: 'kosong', teks: 'Biaya belum dicantumkan', metode: '', waktu: '' });
   assert.ok(!JSON.stringify(k).includes('20'.concat(' kg')) && !JSON.stringify(k).includes('berat'));
   const u = kartuPantau('pengukuran', { id: 'u', tanggal_ukur: '2026-11-01 00:00:00.000Z', sumber: 'catatan_orang_tua', facility_id: null, nama_faskes: null, nama_anak: 'R**a', umur_anak_tahun: 2 });
   assert.equal(u.judul, 'R**a · umur 2 tahun saat diukur');
@@ -102,7 +103,9 @@ test('kartu pantau hanya memakai field kontrak, tanpa data kesehatan', () => {
   assert.equal(j.judul, 'R**a · jadwal wajib');
   assert.equal(j.baris[2].teks, 'Orang tua belum konfirmasi hadir');
   const v = kartuPantau('kunjungan', { id: 'v', status: 'diterima', payment_status: 'lunas', nama_anak: 'R**a', area: 'Coblong' });
-  assert.deepEqual(v.bayar, { label: 'Lunas', tone: 'green' });
+  assert.deepEqual(v.strip, { nada: 'lunas', teks: 'Lunas', metode: '', waktu: '' });
+  assert.equal(u.strip, null);
+  assert.equal(j.strip, null);
   assert.equal(kartuPantau('kunjungan', null), null);
 });
 
@@ -112,9 +115,35 @@ test('faskes: ringkasan dashboard, kartu, dan jam layanan', () => {
   assert.deepEqual(ringkasFaskes(null), { faskes: 0, layanan: 0 });
   const k = kartuFaskes(dago);
   assert.equal(k.sub, 'Puskesmas · Bandung');
-  assert.deepEqual(k.angka, [['Layanan aktif', 1], ['Petugas aktif', 1], ['Anak terhubung', 2], ['Jadwal bulan ini', 5]]);
+  assert.deepEqual(k.kotak.map((x) => [x.label, x.nilai]), [['Layanan aktif', 1], ['Petugas aktif', 1], ['Anak terhubung', 2], ['Jadwal bulan ini', 5]]);
   assert.equal(kartuFaskes({ jenis: 'klinik_tumbuh_kembang' }).sub, 'Klinik tumbuh kembang');
   assert.equal(teksJamLayanan({ hari: 1, nama_hari: 'Senin', jam_mulai: '07:30', jam_selesai: '11:00', durasi_slot_menit: 30, kuota: 5 }),
     'Senin, 07.30–11.00 WIB · slot 30 menit · kuota 5');
   assert.equal(teksJamLayanan({ hari: 6, jam_mulai: '08:00', jam_selesai: '10:00' }), 'Sabtu, 08.00–10.00 WIB');
+});
+
+test('strip pembayaran kunjungan dan konsultasi', () => {
+  assert.deepEqual(stripBayar({ payment_status: 'lunas', payment_method: 'e_wallet', paid_at: '2026-12-11 10:00:00.000Z' }),
+    { nada: 'lunas', teks: 'Lunas', metode: 'e-wallet', waktu: '2026-12-11 10:00:00.000Z' });
+  // Kontrak 1.6.0 hanya mengirim payment_status: tanpa metode dan waktu
+  assert.deepEqual(stripBayar({ payment_status: 'lunas' }), { nada: 'lunas', teks: 'Lunas', metode: '', waktu: '' });
+  assert.equal(stripBayar({ payment_status: 'belum_bayar', payment_method: 'tunai' }).teks, 'Belum bayar');
+  assert.equal(stripBayar({ payment_status: 'belum_bayar' }).metode, '');
+  assert.equal(stripBayar({ payment_status: null }).nada, 'kosong');
+  assert.equal(stripBayar({ payment_status: '' }).teks, 'Biaya belum dicantumkan');
+  assert.equal(stripBayar(null), null);
+});
+
+test('kotak faskes seragam: 4 di daftar, 6 di rincian, grid dua kolom', () => {
+  const f = {
+    layanan_aktif: [{ jam_per_hari: [{ hari: 1 }, { hari: 2 }] }, { jam_per_hari: [{ hari: 1 }, { hari: 6 }] }],
+    jumlah_layanan_tanpa_jam: 2, jumlah_petugas_aktif: 1, jumlah_anak_terhubung: 2, jadwal_bulan_ini: { jumlah: 5 },
+  };
+  assert.equal(kotakFaskes(f).length, 4);
+  const r = kotakFaskes(f, { rinci: true });
+  assert.deepEqual(r.map((x) => [x.kunci, x.nilai]), [['layanan', 2], ['jam', '3 hari'], ['tanpa_jam', 2], ['petugas', 1], ['anak', 2], ['jadwal', 5]]);
+  assert.ok(r.every((x) => x.icon && x.label));
+  assert.deepEqual(kotakFaskes({}, { rinci: true }).map((x) => x.nilai), [0, '0 hari', 0, 0, 0, 0]);
+  assert.deepEqual(gridDua([1, 2, 3]), [[1, 2], [3, null]]);
+  assert.deepEqual(gridDua([]), []);
 });

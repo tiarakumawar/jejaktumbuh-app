@@ -24,7 +24,18 @@ const PETA_STATUS = {
   jadwal: STATUS_JADWAL,
   pengukuran: SUMBER_UKUR,
 };
-const BAYAR = { belum_bayar: { label: 'Belum dibayar', tone: 'orange' }, lunas: { label: 'Lunas', tone: 'green' } };
+// Strip pembayaran di bawah kartu Kunjungan dan Konsultasi.
+// payment_status: 'lunas' | 'belum_bayar' | null/'' (tanpa biaya: konsultasi berbiaya 0 dan data sebelum 1.5.1).
+// Kontrak 1.6.0 (PantauKunjungan, PantauKonsultasi) hanya mengirim payment_status. payment_method dan paid_at
+// ditampilkan hanya kalau suatu saat dikirim server (nama field sama dengan /home-visits dan /consultations).
+export const METODE_SINGKAT = { transfer_bank: 'Transfer bank', e_wallet: 'e-wallet', tunai: 'Tunai' };
+export function stripBayar(x) {
+  if (!x) return null;
+  const metode = x.payment_method ? METODE_SINGKAT[x.payment_method] || String(x.payment_method).replace(/_/g, ' ') : '';
+  if (x.payment_status === 'lunas') return { nada: 'lunas', teks: 'Lunas', metode, waktu: x.paid_at || '' };
+  if (x.payment_status === 'belum_bayar') return { nada: 'belum', teks: 'Belum bayar', metode: '', waktu: '' };
+  return { nada: 'kosong', teks: 'Biaya belum dicantumkan', metode: '', waktu: '' };
+}
 
 export function labelStatusPantau(jenis, kode) {
   const peta = PETA_STATUS[jenis] || {};
@@ -90,12 +101,12 @@ export const adaHalamanLagi = (r) => Boolean(r) && Number(r.page) < Number(r.tot
 const umur = (n) => (typeof n === 'number' ? `${n} tahun` : '');
 const gabung = (...x) => x.filter(Boolean).join(' · ');
 
-// Model satu kartu: { judul, baris: [{ icon, teks }], waktu, waktuJenis: 'jam' | 'tanggal', status, bayar }.
+// Model satu kartu: { judul, baris: [{ icon, teks }], waktu, waktuJenis: 'jam' | 'tanggal', status, strip }.
+// strip: stripBayar (Kunjungan dan Konsultasi) atau null.
 // waktu = string server (UTC) yang diformat layar. Hanya field yang tercantum di skema Pantau* kontrak.
 export function kartuPantau(jenis, x) {
   if (!x) return null;
   const st = labelStatusPantau(jenis, jenis === 'pengukuran' ? x.sumber : x.status);
-  const bayar = x.payment_status ? BAYAR[x.payment_status] || null : null;
   if (jenis === 'konsultasi') {
     return {
       judul: gabung(x.nama_anak, umur(x.umur_anak_tahun)),
@@ -104,7 +115,7 @@ export function kartuPantau(jenis, x) {
         { icon: 'heart', teks: `Dokter: ${x.nama_dokter || '-'}` },
         { icon: 'mail', teks: x.waktu_balasan_terakhir ? `${x.jumlah_pesan || 0} pesan` : `${x.jumlah_pesan || 0} pesan · belum dibalas dokter` },
       ],
-      waktu: x.dibuat, waktuJenis: 'jam', labelWaktu: 'Dibuat', status: st, bayar,
+      waktu: x.dibuat, waktuJenis: 'jam', labelWaktu: 'Dibuat', status: st, strip: stripBayar(x),
     };
   }
   if (jenis === 'kunjungan') {
@@ -115,7 +126,7 @@ export function kartuPantau(jenis, x) {
         { icon: 'heart', teks: `Dokter: ${x.nama_dokter || '-'}` },
         ...(x.area ? [{ icon: 'map-pin', teks: x.area }] : []),
       ],
-      waktu: x.waktu_kunjungan, waktuJenis: 'jam', labelWaktu: 'Kunjungan', status: st, bayar,
+      waktu: x.waktu_kunjungan, waktuJenis: 'jam', labelWaktu: 'Kunjungan', status: st, strip: stripBayar(x),
     };
   }
   if (jenis === 'jadwal') {
@@ -128,14 +139,14 @@ export function kartuPantau(jenis, x) {
         { icon: 'activity', teks: x.nama_layanan || '-' },
         ...(hadir ? [{ icon: 'check', teks: hadir }] : []),
       ],
-      waktu: x.waktu, waktuJenis: 'jam', labelWaktu: 'Jadwal', status: st, bayar: null,
+      waktu: x.waktu, waktuJenis: 'jam', labelWaktu: 'Jadwal', status: st, strip: null,
     };
   }
   if (jenis === 'pengukuran') {
     return {
       judul: gabung(x.nama_anak, umur(x.umur_anak_tahun) ? `umur ${umur(x.umur_anak_tahun)} saat diukur` : ''),
       baris: [{ icon: 'puskesmas', teks: x.nama_faskes || 'Tidak lewat faskes' }],
-      waktu: x.tanggal_ukur, waktuJenis: 'tanggal', labelWaktu: 'Diukur', status: st, bayar: null,
+      waktu: x.tanggal_ukur, waktuJenis: 'tanggal', labelWaktu: 'Diukur', status: st, strip: null,
     };
   }
   return null;
@@ -166,17 +177,35 @@ export function teksJamLayanan(j) {
 const JENIS_FASKES = { puskesmas: 'Puskesmas', klinik_tumbuh_kembang: 'Klinik tumbuh kembang', rumah_sakit: 'Rumah sakit', posyandu: 'Posyandu' };
 export const labelJenisFaskes = (j) => JENIS_FASKES[j] || (j ? String(j).replace(/_/g, ' ') : '');
 
+// Kotak informasi faskes, semuanya seukuran dalam grid dua kolom: { kunci, icon, nilai, label }.
+// Daftar faskes: 4 kotak. Rincian (rinci: true): 6 kotak; daftar layanan, jam per hari, dan nama petugas
+// ditampilkan di bawah grid sebagai daftar biasa.
+const hariLayanan = (f) => new Set((f?.layanan_aktif || []).flatMap((l) => (l.jam_per_hari || []).map((j) => j.hari))).size;
+export function kotakFaskes(f, { rinci = false } = {}) {
+  const angka = (x) => Number(x) || 0;
+  const dasar = [
+    { kunci: 'layanan', icon: 'activity', nilai: Array.isArray(f?.layanan_aktif) ? f.layanan_aktif.length : 0, label: 'Layanan aktif' },
+    { kunci: 'petugas', icon: 'user', nilai: angka(f?.jumlah_petugas_aktif), label: 'Petugas aktif' },
+    { kunci: 'anak', icon: 'baby', nilai: angka(f?.jumlah_anak_terhubung), label: 'Anak terhubung' },
+    { kunci: 'jadwal', icon: 'calendar', nilai: angka(f?.jadwal_bulan_ini?.jumlah), label: 'Jadwal bulan ini' },
+  ];
+  if (!rinci) return dasar;
+  return [
+    dasar[0],
+    { kunci: 'jam', icon: 'clock', nilai: `${hariLayanan(f)} hari`, label: 'Jam layanan per minggu' },
+    { kunci: 'tanpa_jam', icon: 'alert', nilai: angka(f?.jumlah_layanan_tanpa_jam), label: 'Layanan tanpa jam' },
+    dasar[1], dasar[2], dasar[3],
+  ];
+}
+
+// Bagi kotak menjadi baris dua kolom; baris terakhir yang ganjil diberi null (tempat kosong seukuran kotak)
+export function gridDua(items) {
+  const baris = [];
+  for (let i = 0; i < (items || []).length; i += 2) baris.push([items[i], items[i + 1] ?? null]);
+  return baris;
+}
+
 // Kartu daftar faskes
 export function kartuFaskes(f) {
-  const layanan = Array.isArray(f?.layanan_aktif) ? f.layanan_aktif.length : 0;
-  return {
-    judul: f?.nama || '-',
-    sub: gabung(labelJenisFaskes(f?.jenis), f?.kota),
-    angka: [
-      ['Layanan aktif', layanan],
-      ['Petugas aktif', Number(f?.jumlah_petugas_aktif) || 0],
-      ['Anak terhubung', Number(f?.jumlah_anak_terhubung) || 0],
-      ['Jadwal bulan ini', Number(f?.jadwal_bulan_ini?.jumlah) || 0],
-    ],
-  };
+  return { judul: f?.nama || '-', sub: gabung(labelJenisFaskes(f?.jenis), f?.kota), kotak: kotakFaskes(f) };
 }

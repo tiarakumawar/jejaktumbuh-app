@@ -6,7 +6,7 @@
 // - Rincian kartu angka dashboard admin.
 // Kartu hanya menampilkan field yang dikirim server; nama anak sudah disamarkan server.
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, FlatList, Pressable, RefreshControl, ScrollView, Text, View } from 'react-native';
+import { ActivityIndicator, FlatList, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
 import * as Api from '../services/ApiService';
 import { useAuth } from '../context/AuthContext';
@@ -14,15 +14,15 @@ import { useRingkasan } from '../context/RingkasanContext';
 import { pesanUntukPengguna } from '../utils/pesanError';
 import { teksTanggalServer, teksWaktuServer, ymdLokal } from '../utils/waktu';
 import {
-  adaHalamanLagi, CATATAN_PRIVASI, gabungHalaman, JENIS_PANTAU, kartuFaskes, kartuPantau, labelJenisFaskes, pathPantau,
-  saringanJenis, teksJamLayanan,
+  adaHalamanLagi, CATATAN_PRIVASI, gabungHalaman, gridDua, JENIS_PANTAU, kartuFaskes, kartuPantau, kotakFaskes, labelJenisFaskes,
+  pathPantau, saringanJenis, teksJamLayanan,
 } from '../utils/pantau';
 import { rincianAngkaAdmin } from '../utils/admin';
 import { Icon } from '../components/icons';
 import { KolomWaktu } from '../components/pemilihWaktu';
 import { KartuRingkasan, useMuatFokus } from '../components/formulir';
 import {
-  AppBar, Button, C, Card, Chip, Empty, ErrorBox, F, IconBox, InfoBox, Loading, NADA, Screen, SectionHeader, s, useIsiTab,
+  AppBar, Button, C, Card, Chip, Empty, ErrorBox, F, IconBox, InfoBox, Loading, NADA, Screen, s, useIsiTab,
 } from '../components/ui';
 
 // Catatan privasi kecil di atas tiap daftar
@@ -45,14 +45,43 @@ function BarisChip({ pilihan, value, onChange, label }) {
   );
 }
 
+// Strip pembayaran selebar isi kartu, dipisah garis tipis: ikon dompet, status di kiri, metode dan waktu di kanan
+// (turun ke baris kedua kalau tidak muat). Warna latar mengikuti status.
+const WARNA_STRIP = {
+  lunas: { bg: C.greenLight, teks: '#1B6B45' }, // kontras di atas 4.5:1 untuk teks 12 px
+  belum: { bg: C.primaryLight, teks: C.infoText },
+  kosong: { bg: '#EFEDF2', teks: '#4A4556' },
+};
+function StripBayar({ strip }) {
+  const w = WARNA_STRIP[strip.nada] || WARNA_STRIP.kosong;
+  const kanan = [strip.metode, strip.waktu ? teksWaktuServer(strip.waktu) : ''].filter(Boolean).join(' · ');
+  return (
+    <View style={{ marginTop: 12, paddingTop: 10, borderTopWidth: StyleSheet.hairlineWidth * 2, borderTopColor: C.border }}>
+      <View accessible accessibilityLabel={`Pembayaran: ${strip.teks}${kanan ? `, ${kanan}` : ''}`}
+        style={[s.row, { flexWrap: 'wrap', justifyContent: 'space-between', columnGap: 12, rowGap: 2, borderRadius: 12, paddingVertical: 8, paddingHorizontal: 10, backgroundColor: w.bg }]}>
+        <View style={[s.row, { gap: 6 }]}>
+          <Icon name="wallet" size={14} color={w.teks} />
+          <Text style={{ fontFamily: F.semibold, fontSize: 12, color: w.teks }}>{strip.teks}</Text>
+        </View>
+        {kanan ? <Text style={{ fontFamily: F.regular, fontSize: 12, color: w.teks }}>{kanan}</Text> : null}
+      </View>
+    </View>
+  );
+}
+
+// Kartu satu data pantau: judul, lalu waktu dan badge status di atas, rincian, strip pembayaran di paling bawah
 function KartuPantau({ jenis, item }) {
   const k = kartuPantau(jenis, item);
   if (!k) return null;
   const waktu = k.waktuJenis === 'tanggal' ? teksTanggalServer(k.waktu) : teksWaktuServer(k.waktu);
   return (
     <Card style={{ padding: 14 }}>
-      <View style={[s.row, { gap: 8, alignItems: 'flex-start' }]}>
-        <Text style={[s.h3, { flex: 1 }]} numberOfLines={2}>{k.judul}</Text>
+      <Text style={s.h3} numberOfLines={2}>{k.judul}</Text>
+      <View style={[s.row, { gap: 8, marginTop: 6, justifyContent: 'space-between', flexWrap: 'wrap' }]}>
+        <View style={[s.row, { gap: 6, flexShrink: 1 }]}>
+          <Icon name={k.waktuJenis === 'tanggal' ? 'calendar' : 'clock'} size={14} color={C.text} />
+          <Text style={{ fontFamily: F.semibold, fontSize: 12, color: C.text, flexShrink: 1 }}>{`${k.labelWaktu}: ${waktu}`}</Text>
+        </View>
         <Chip label={k.status.label} tone={k.status.tone} />
       </View>
       <View style={{ gap: 4, marginTop: 8 }}>
@@ -63,10 +92,7 @@ function KartuPantau({ jenis, item }) {
           </View>
         ))}
       </View>
-      <View style={[s.row, { gap: 8, marginTop: 10, justifyContent: 'space-between' }]}>
-        <Text style={s.small}>{`${k.labelWaktu}: ${waktu}`}</Text>
-        {k.bayar ? <Chip label={k.bayar.label} tone={k.bayar.tone} /> : null}
-      </View>
+      {k.strip ? <StripBayar strip={k.strip} /> : null}
     </Card>
   );
 }
@@ -80,22 +106,50 @@ function KotakKecil({ label, angka, tone = 'blue' }) {
   );
 }
 
+// Kotak informasi faskes: semua seukuran (lebar sama dalam grid dua kolom, tinggi tetap, sudut dan padding sama),
+// isi rata tengah: ikon, nilai tebal, label.
+const TINGGI_KOTAK_FASKES = 88;
+const WARNA_KOTAK = ['blue', 'green', 'yellow', 'orange'];
+function KotakFaskes({ icon, nilai, label, tone }) {
+  const n = NADA[tone] || NADA.blue;
+  return (
+    <View accessible accessibilityLabel={`${label}: ${nilai}`}
+      style={{ flex: 1, height: TINGGI_KOTAK_FASKES, borderRadius: 16, padding: 8, backgroundColor: n.bg, alignItems: 'center', justifyContent: 'center' }}>
+      <Icon name={icon} size={18} color={n.fg} />
+      <Text style={{ fontFamily: F.judul, fontSize: 18, lineHeight: 23, color: C.text, marginTop: 2 }} numberOfLines={1}>{nilai}</Text>
+      <Text style={{ fontFamily: F.regular, fontSize: 11, lineHeight: 14, color: '#4A4556', textAlign: 'center' }} numberOfLines={1}
+        adjustsFontSizeToFit minimumFontScale={0.85}>{label}</Text>
+    </View>
+  );
+}
+function GridKotakFaskes({ kotak, style }) {
+  return (
+    <View style={[{ gap: 8 }, style]}>
+      {gridDua(kotak).map((baris, i) => (
+        <View key={i} style={{ flexDirection: 'row', gap: 8 }}>
+          {baris.map((x, j) => (x
+            ? <KotakFaskes key={x.kunci} {...x} tone={WARNA_KOTAK[(i * 2 + j) % WARNA_KOTAK.length]} />
+            : <View key="kosong" style={{ flex: 1 }} />))}
+        </View>
+      ))}
+    </View>
+  );
+}
+
+// Kartu daftar faskes: judul selalu dua baris dan jenis/kota satu baris, supaya semua kartu sama tinggi
 function KartuFaskesPantau({ item, onPress }) {
   const k = kartuFaskes(item);
-  const warna = ['blue', 'green', 'yellow', 'orange'];
   return (
     <Card onPress={onPress} style={{ padding: 14 }}>
       <View style={[s.row, { gap: 12 }]}>
         <IconBox name="puskesmas" tone="green" size={44} iconSize={22} radius={14} />
         <View style={{ flex: 1 }}>
-          <Text style={s.h3} numberOfLines={2}>{k.judul}</Text>
-          {k.sub ? <Text style={s.small}>{k.sub}</Text> : null}
+          <Text style={[s.h3, { height: 42, lineHeight: 21 }]} numberOfLines={2}>{k.judul}</Text>
+          <Text style={[s.small, { height: 16 }]} numberOfLines={1}>{k.sub || ' '}</Text>
         </View>
         <Icon name="chevron-right" size={20} color={C.muted} />
       </View>
-      <View style={[s.row, { gap: 6, marginTop: 10 }]}>
-        {k.angka.map(([l, n], i) => <KotakKecil key={l} label={l} angka={n} tone={warna[i]} />)}
-      </View>
+      <GridKotakFaskes kotak={k.kotak} style={{ marginTop: 12 }} />
     </Card>
   );
 }
@@ -274,55 +328,49 @@ export function PantauFaskesScreen({ navigation, route }) {
       <ScrollView contentContainerStyle={s.content} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={reload} />}>
         {back}
         <CatatanPrivasi />
-        <Card style={{ padding: 16 }}>
-          <Text style={s.h2}>{f.nama}</Text>
-          <Text style={[s.muted, { marginTop: 2 }]}>{[labelJenisFaskes(f.jenis), f.kota].filter(Boolean).join(' · ')}</Text>
-          <View style={[s.row, { gap: 8, marginTop: 14 }]}>
-            <KotakKecil label="Petugas aktif" angka={Number(f.jumlah_petugas_aktif) || 0} tone="blue" />
-            <KotakKecil label="Anak terhubung" angka={Number(f.jumlah_anak_terhubung) || 0} tone="green" />
-            <KotakKecil label={`Jadwal bulan ini${f.jadwal_bulan_ini?.bulan ? ` (${f.jadwal_bulan_ini.bulan})` : ''}`}
-              angka={Number(f.jadwal_bulan_ini?.jumlah) || 0} tone="yellow" />
-          </View>
-        </Card>
+        <Text style={s.h2}>{f.nama}</Text>
+        <Text style={[s.muted, { marginTop: 2, marginBottom: 14 }]}>{[labelJenisFaskes(f.jenis), f.kota].filter(Boolean).join(' · ')}</Text>
+        <GridKotakFaskes kotak={kotakFaskes(f, { rinci: true })} />
+        {f.jadwal_bulan_ini?.bulan ? <Text style={[s.small, { marginTop: 6 }]}>{`Jadwal dihitung untuk bulan ${f.jadwal_bulan_ini.bulan}.`}</Text> : null}
 
-        <SectionHeader title="Layanan aktif" />
-        {layanan.length ? layanan.map((l) => (
-          <Card key={l.id || l.nama} style={{ padding: 14 }}>
-            <View style={[s.row, { gap: 8, alignItems: 'flex-start' }]}>
-              <Text style={[s.h3, { flex: 1 }]}>{l.nama}</Text>
-              {l.layanan_rutin ? <Chip label="Layanan rutin" tone="green" /> : null}
-            </View>
-            <View style={{ gap: 4, marginTop: 8 }}>
-              {(l.jam_per_hari || []).map((j) => (
-                <View key={`${j.hari}-${j.jam_mulai}`} style={[s.row, { gap: 6 }]}>
-                  <Icon name="clock" size={14} color={C.muted} />
-                  <Text style={[s.muted, { flex: 1 }]}>{teksJamLayanan(j)}</Text>
+        {/* Rincian panjang di bawah grid sebagai daftar biasa, supaya kotak tetap seragam */}
+        <Text style={[s.label, { marginTop: 20, marginBottom: 8 }]}>Layanan dan jam per hari</Text>
+        {layanan.length ? (
+          <View style={{ backgroundColor: C.white, borderRadius: 16, paddingHorizontal: 14 }}>
+            {layanan.map((l, i) => (
+              <View key={l.id || l.nama} style={[{ paddingVertical: 12 }, i > 0 && { borderTopWidth: 1, borderTopColor: C.border }]}>
+                <View style={[s.row, { gap: 8, alignItems: 'flex-start' }]}>
+                  <Text style={[s.body, { flex: 1, fontFamily: F.semibold }]}>{l.nama}</Text>
+                  {l.layanan_rutin ? <Chip label="Layanan rutin" tone="green" /> : null}
                 </View>
-              ))}
-            </View>
-          </Card>
-        )) : <Empty pose="kaca" text="Belum ada layanan dengan jam layanan di faskes ini." />}
+                {(l.jam_per_hari || []).map((j) => (
+                  <Text key={`${j.hari}-${j.jam_mulai}`} style={[s.muted, { marginTop: 4 }]}>{teksJamLayanan(j)}</Text>
+                ))}
+              </View>
+            ))}
+          </View>
+        ) : <Text style={s.muted}>Belum ada layanan dengan jam layanan di faskes ini.</Text>}
         {Number(f.jumlah_layanan_tanpa_jam) > 0 ? (
-          <Text style={[s.small, { marginBottom: 8 }]}>
+          <Text style={[s.small, { marginTop: 6 }]}>
             {`${f.jumlah_layanan_tanpa_jam} layanan lain belum punya jam layanan, jadi belum bisa dipesan.`}
           </Text>
         ) : null}
 
-        <SectionHeader title="Petugas" style={{ marginTop: 8 }} />
+        <Text style={[s.label, { marginTop: 20, marginBottom: 8 }]}>Petugas</Text>
         {petugas.length ? (
-          <Card style={{ padding: 8 }}>
+          <View style={{ backgroundColor: C.white, borderRadius: 16, paddingHorizontal: 14 }}>
             {petugas.map((p, i) => {
               const st = STATUS_AKUN[p.status_akun] || { label: p.status_akun || '-', tone: 'primary' };
               return (
-                <View key={p.id} style={[s.row, { gap: 10, padding: 8 }, i > 0 && { borderTopWidth: 1, borderTopColor: C.border }]}>
-                  <Icon name="user" size={18} color={C.muted} />
+                <View key={p.id} style={[s.row, { gap: 10, paddingVertical: 10 }, i > 0 && { borderTopWidth: 1, borderTopColor: C.border }]}>
+                  <Icon name="user" size={16} color={C.muted} />
                   <Text style={[s.body, { flex: 1 }]} numberOfLines={1}>{p.nama}</Text>
                   <Chip label={st.label} tone={st.tone} />
                 </View>
               );
             })}
-          </Card>
-        ) : <Empty pose="kaca" text="Belum ada petugas yang terdaftar di faskes ini." />}
+          </View>
+        ) : <Text style={s.muted}>Belum ada petugas yang terdaftar di faskes ini.</Text>}
 
         <Text style={[s.small, { textAlign: 'center', marginTop: 8 }]}>
           Hanya lihat. Layanan dan jam layanan diatur oleh petugas faskes.
