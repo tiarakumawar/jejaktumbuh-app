@@ -78,7 +78,49 @@ const CERIA_POLOS = svg(
   + KEPALA + MATA + SENYUM_LEBAR,
 );
 
+// ---------- Pose peran untuk dashboard (kontrak 1.5.0) ----------
+// Properti digambar dengan warna aplikasi; mata dan kepala tetap di tempat yang sama supaya kedip tetap pas.
+
+// Dokter: stetoskop melingkar di leher (ujung telinga tersembunyi di balik kepala), satu tangan melambai,
+// tangan lain memegang kepala stetoskop
+const STETOSKOP = svg(
+  BADAN
+  + '<path d="M41 60C41 70 45 75 50 77C55 75 59 70 59 60" stroke="#3B82E0" stroke-width="2.6" stroke-linecap="round"/>'
+  + '<path d="M50 77C50 83 53 87 57 88" stroke="#3B82E0" stroke-width="2.6" stroke-linecap="round"/>'
+  + lengan('M41 70C31 66 24 57 20 45') + kuku(19, 42)
+  + lengan('M59 70C66 73 68 79 66 84')
+  + '<circle cx="60" cy="88" r="5.5" fill="#D6E9FF" stroke="#3B82E0" stroke-width="2.4"/>'
+  + kuku(66, 85)
+  + KEPALA + MATA + SENYUM_LEBAR
+  + bintang(88, 20, '#7EDBA4'),
+);
+
+// Petugas: memegang papan jadwal berisi centang di depan badan
+const PAPAN = svg(
+  BADAN
+  + '<rect x="32" y="66" width="36" height="32" rx="4" fill="#C9772E"/>'
+  + '<rect x="35.5" y="70" width="29" height="25" rx="2" fill="#FFFFFF"/>'
+  + '<rect x="43" y="63" width="14" height="6" rx="2" fill="#7A7486"/>'
+  + '<path d="M38.5 76L40.5 78L44 74.5M38.5 84L40.5 86L44 82.5" stroke="#2FA56B" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>'
+  + '<path d="M47 76.5H60M47 84.5H60M39 91.5H55" stroke="#B9B2C6" stroke-width="2" stroke-linecap="round"/>'
+  + lengan('M40 68C36 71 33 75 32 79') + kuku(32, 80)
+  + lengan('M60 68C64 71 67 75 68 79') + kuku(68, 80)
+  + KEPALA + MATA + SENYUM_LEBAR,
+);
+
+// Admin: mengangkat kaca pembesar (memeriksa akun)
+const KACA = svg(
+  BADAN
+  + lengan('M41 72C36 76 34 82 35 88') + kuku(35, 89)
+  + lengan('M59 70C68 66 73 60 75 54') + kuku(75, 52)
+  + KEPALA + MATA + SENYUM_LEBAR
+  + '<path d="M76.5 50L81 43.5" stroke="#8A5A2B" stroke-width="4" stroke-linecap="round"/>'
+  + '<circle cx="85.5" cy="35" r="9" fill="#D6E9FF" fill-opacity="0.85" stroke="#3B82E0" stroke-width="3"/>'
+  + '<path d="M81.5 32.5C82.3 30.6 84 29.4 86 29.2" stroke="white" stroke-width="1.8" stroke-linecap="round"/>',
+);
+
 export const POSE_STATUS = { ceria: CERIA, ceria_polos: CERIA_POLOS, khawatir: KHAWATIR, meteran: METERAN };
+export const POSE_PERAN = { stetoskop: STETOSKOP, papan: PAPAN, kaca: KACA };
 
 // Semua pose (lama + pose status) untuk Maskot dan MaskotHidup
-export const SEMUA_POSE = { ...MASKOT, ...POSE_STATUS };
+export const SEMUA_POSE = { ...MASKOT, ...POSE_STATUS, ...POSE_PERAN };

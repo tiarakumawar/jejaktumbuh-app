@@ -301,6 +301,11 @@ export function getDoctors(jenis) {
   return daftar(`/doctors?perPage=100${saring}`);
 }
 
+// Profil publik satu dokter (tanpa login): jadwal_konsultasi, tersedia_sekarang, tersedia_berikutnya (UTC)
+export function getDoctor(doctorId) {
+  return own(`/doctors/${encodeURIComponent(doctorId)}`);
+}
+
 // Slot home service tersedia seorang dokter (tanpa login). Respons { doctor, from, to, zona_waktu, items }.
 export function getDoctorSlots(doctorId) {
   return own(`/doctors/${encodeURIComponent(doctorId)}/slots`);
@@ -389,6 +394,33 @@ export const payHomeVisit = (token, id, method) => patchHomeVisit(token, id, { p
 export const acceptHomeVisit = (token, id) => patchHomeVisit(token, id, { status: 'diterima' });
 export const rejectHomeVisit = (token, id, note) => patchHomeVisit(token, id, { status: 'ditolak', ...(note ? { status_note: note } : {}) });
 export const finishHomeVisit = (token, id, note) => patchHomeVisit(token, id, { status: 'selesai', ...(note ? { status_note: note } : {}) });
+
+// ---------- Ringkasan dan tanda sudah dibaca (kontrak 1.5.0) ----------
+// Angka badge dan dashboard sesuai peran yang login: { peran, waktu, angka }. Akun belum aktif dibalas 403.
+export function getRingkasanSaya(token) {
+  return own('/ringkasan-saya', { token });
+}
+// Hanya orang tua pemilik atau dokter yang dipilih; selain itu 404
+export function tandaiKonsulDibaca(token, id) {
+  return own(`/consultations/${id}/dibaca`, { method: 'POST', token });
+}
+// Orang tua pemilik: pengajuan faskes yang ditolak sudah dilihat
+export function tandaiPengajuanDilihat(token, id) {
+  return own(`/facility-links/${id}/dibaca`, { method: 'POST', token });
+}
+
+// ---------- Admin (kontrak 1.5.0, hanya role admin) ----------
+// Akun dokter dan petugas (semua status). Field: id, name, email, role, status_akun, alasan_penolakan,
+// tanggal_daftar, facility_id/facility_name (petugas), spesialisasi/tempat_praktik (dokter).
+export function getAkunAdmin(token) {
+  return daftar('/admin/akun?perPage=100', { token });
+}
+// status: 'aktif' atau 'ditolak' (alasan wajib, maksimal 300 karakter)
+export function verifikasiAkun(token, id, { status, alasan }) {
+  return own(`/admin/akun/${id}`, {
+    method: 'PATCH', token, body: status === 'ditolak' ? { status_akun: 'ditolak', alasan_penolakan: alasan } : { status_akun: 'aktif' },
+  });
+}
 
 // ---------- Konsultasi ----------
 export function getConsultations(token) {

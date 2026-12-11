@@ -7,6 +7,7 @@ import * as Api from '../services/ApiService';
 import { ErrorRamah, pesanUntukPengguna } from '../utils/pesanError';
 import { RiwayatJajan } from './riwayatJajan';
 import { useAuth } from '../context/AuthContext';
+import { useRingkasan } from '../context/RingkasanContext';
 import { useAnak } from '../context/AnakContext';
 import { KolomWaktu } from '../components/pemilihWaktu';
 import { KolomFasilitas } from '../components/pilihFasilitas';
@@ -495,6 +496,7 @@ export function AnakDetailScreen({ navigation, route }) {
   const { auth, role } = useAuth();
   const hanyaBaca = role !== 'orang_tua';
   const awal = route.params.child;
+  const { muat: muatRingkasan } = useRingkasan();
   const [bagian, setBagian] = useState(route.params.bagian || 'tumbuh'); // tumbuh | jajan
   const [pilihWarna, setPilihWarna] = useState(false);
   const { temaUntuk } = useAnak();
@@ -564,7 +566,7 @@ export function AnakDetailScreen({ navigation, route }) {
               </InfoBox>
             ) : null}
             {!hanyaBaca ? (
-              <KartuFaskes token={auth.token} child={child} links={data.links} onBerubah={reload} />
+              <KartuFaskes token={auth.token} child={child} links={data.links} onBerubah={reload} onDilihat={muatRingkasan} />
             ) : null}
             {!hanyaBaca ? <AksiAnak child={child} navigation={navigation} /> : null}
             <View style={{ flexDirection: 'row', gap: 8, marginBottom: 16 }}>

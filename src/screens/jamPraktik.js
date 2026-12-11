@@ -9,7 +9,7 @@ import { Alert, Pressable, RefreshControl, ScrollView, Text, View } from 'react-
 import * as Api from '../services/ApiService';
 import { useAuth } from '../context/AuthContext';
 import { pesanUntukPengguna } from '../utils/pesanError';
-import { angkaRupiah } from '../utils/akunPeran';
+import { angkaRupiah, hitungHuruf } from '../utils/akunPeran';
 import { teksBiayaDokter } from '../utils/dokter';
 import {
   HARI, HARI_PENDEK, PILIHAN_DURASI, bodyJam, dateDariJam, jamDariDate, teksJam, urutJam, validasiJam,
@@ -241,7 +241,8 @@ export function ProfilDokterScreen({ navigation }) {
   async function simpan() {
     setServerError('');
     const e = {};
-    if (isi.spesialisasi.trim().length < 3) e.spesialisasi = 'Isi spesialisasi, misalnya Dokter umum.';
+    // Kontrak 1.5.0: minimal 3 huruf (angka dan tanda baca tidak dihitung)
+    if (hitungHuruf(isi.spesialisasi) < 3) e.spesialisasi = 'Isi spesialisasi minimal 3 huruf, misalnya Dokter umum.';
     if (isi.terimaHomeService) {
       if (isi.areaLayanan.trim().length < 3) e.areaLayanan = 'Isi kecamatan atau kota tempat kamu bisa berkunjung.';
       if (angkaRupiah(isi.biayaHomeService) <= 0) e.biayaHomeService = 'Isi biaya kunjungan rumah.';

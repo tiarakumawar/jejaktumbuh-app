@@ -107,3 +107,15 @@ test('catatan jadwal wajib menggantikan "Hubungi puskesmas untuk mengubah jadwal
   assert.equal(catatanJadwalWajib([], { catatan: 'Ukur mandiri hanya pada hari pemeriksaan.' }), 'Ukur mandiri hanya pada hari pemeriksaan.');
   assert.doesNotMatch(catatanJadwalWajib(['pindah'], null), /Hubungi puskesmas/);
 });
+
+import { aksiLembarStatus, judulTombolStatus } from '../src/utils/jadwal.js';
+test('lembar status jadwal petugas: urutan tombol, alasan wajib untuk tolak dan batal', () => {
+  const menunggu = ['dikonfirmasi', 'ditolak', 'pindah'];
+  assert.deepEqual(aksiLembarStatus(menunggu).map((a) => a.kode), ['dikonfirmasi', 'ditolak']);
+  assert.equal(judulTombolStatus(menunggu), 'Konfirmasi atau tolak');
+  const wajibDikonfirmasi = ['ukur', 'selesai', 'dibatalkan', 'pindah'];
+  assert.deepEqual(aksiLembarStatus(wajibDikonfirmasi).map((a) => [a.kode, Boolean(a.wajibCatatan)]), [['selesai', false], ['dibatalkan', true]]);
+  assert.equal(judulTombolStatus(wajibDikonfirmasi), 'Tandai selesai atau batalkan');
+  assert.equal(judulTombolStatus(['ukur', 'pindah']), '');
+  assert.equal(judulTombolStatus(['ditolak']), 'Tolak');
+});

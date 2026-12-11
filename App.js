@@ -2,8 +2,10 @@
 // Tamu (belum login): beranda tamu, artikel, fasilitas, Cek Jajanan, Kuis Gizi, Masuk, Daftar.
 // Navigasi setelah login: Stack (detail, form) + Bottom Tab yang berbeda per peran akun:
 // - orang tua: Beranda, Anakku, Fasilitas, Agenda, Akun
-// - petugas:   Jadwal, Layanan, Anak, Akun
-// - dokter:    Home Service, Konsultasi, Pasien, Akun
+// - petugas:   Dashboard, Jadwal, Layanan, Anak, Akun
+// - dokter:    Dashboard, Home Service, Konsultasi, Pasien, Akun
+// - admin:     Dashboard, Verifikasi, Akun
+// Badge angka di ikon tab dari GET /ringkasan-saya (RingkasanContext).
 import React from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
@@ -17,6 +19,7 @@ import {
 import { Fredoka_600SemiBold, Fredoka_700Bold } from '@expo-google-fonts/fredoka';
 import { AuthProvider, useAuth } from './src/context/AuthContext';
 import { AnakProvider } from './src/context/AnakContext';
+import { RingkasanProvider, useRingkasan } from './src/context/RingkasanContext';
 import { AjakMasukScreen, LoginScreen, RegisterScreen, StatusAkunScreen } from './src/screens/auth';
 import { FITUR_BUTUH_AKUN } from './src/utils/menu';
 import { CekJajanScreen, SimpanJajanScreen } from './src/screens/jajan';
@@ -36,8 +39,11 @@ import {
 } from './src/screens/petugas';
 import { HomeDokterScreen, KonsulDokterScreen, PasienScreen } from './src/screens/dokter';
 import { FormJamScreen, JamLayananScreen, JamPraktikScreen, ProfilDokterScreen } from './src/screens/jamPraktik';
+import { DashboardAdminScreen, DashboardDokterScreen, DashboardPetugasScreen } from './src/screens/dashboard';
+import { VerifikasiScreen } from './src/screens/admin';
+import { labelBadge } from './src/utils/ringkasan';
 import { Icon } from './src/components/icons';
-import { C, F, Loading, TAB_BAR, posisiTabBar, s } from './src/components/ui';
+import { Badge, C, F, Loading, TAB_BAR, posisiTabBar, s } from './src/components/ui';
 
 const Stack = createNativeStackNavigator();
 const Tab = createBottomTabNavigator();
@@ -49,6 +55,12 @@ const TAB = {
   Anakku: { label: 'Anakku', icon: 'baby', warna: C.green, component: AnakkuScreen },
   Fasilitas: { label: 'Fasilitas', icon: 'map-pin', warna: C.blue, component: FasilitasScreen },
   Agenda: { label: 'Agenda', icon: 'calendar', warna: C.orange, component: AgendaScreen },
+  // dashboard dokter, petugas, dan admin (tab pertama)
+  DashboardDokter: { label: 'Dashboard', icon: 'chart', warna: C.blue, component: DashboardDokterScreen },
+  DashboardPetugas: { label: 'Dashboard', icon: 'chart', warna: C.blue, component: DashboardPetugasScreen },
+  DashboardAdmin: { label: 'Dashboard', icon: 'chart', warna: C.blue, component: DashboardAdminScreen },
+  // admin
+  Verifikasi: { label: 'Verifikasi', icon: 'check', warna: C.green, component: VerifikasiScreen },
   // petugas
   JadwalPetugas: { label: 'Jadwal', icon: 'calendar', warna: C.blue, component: JadwalPetugasScreen },
   LayananPetugas: { label: 'Layanan', icon: 'activity', warna: C.green, component: LayananPetugasScreen },
@@ -66,14 +78,16 @@ const TAB_PERAN = {
   orang_tua: ['Beranda', 'Anakku', 'Fasilitas', 'Agenda', 'Akun'],
   // Dokter dan petugas yang belum diverifikasi admin (atau ditolak): aksi peran dikunci
   belum_aktif: ['StatusAkun', 'Akun'],
-  petugas: ['JadwalPetugas', 'LayananPetugas', 'AnakPetugas', 'Akun'],
-  dokter: ['HomeDokter', 'KonsulDokter', 'Pasien', 'Akun'],
+  petugas: ['DashboardPetugas', 'JadwalPetugas', 'LayananPetugas', 'AnakPetugas', 'Akun'],
+  dokter: ['DashboardDokter', 'HomeDokter', 'KonsulDokter', 'Pasien', 'Akun'],
+  admin: ['DashboardAdmin', 'Verifikasi', 'Akun'],
 };
 
 // Bottom nav melayang: tab aktif berupa pil kuning berisi ikon + label,
 // tab lain berupa lingkaran krem berisi ikon berwarna
 function TabBar({ state, navigation }) {
   const insets = useSafeAreaInsets();
+  const { badgeTab } = useRingkasan();
   const banyak = state.routes.length > 4; // 5 tab: sedikit lebih rapat supaya muat di layar kecil
   const ukuran = banyak ? 40 : 44;
   return (
@@ -85,12 +99,13 @@ function TabBar({ state, navigation }) {
       {state.routes.map((route, i) => {
         const fokus = state.index === i;
         const t = TAB[route.name];
+        const badge = badgeTab[route.name] || 0;
         return (
           <Pressable
             key={route.key}
             accessibilityRole="tab"
             accessibilityState={{ selected: fokus }}
-            accessibilityLabel={t.label}
+            accessibilityLabel={badge ? `${t.label}, ${labelBadge(badge)} baru` : t.label}
             onPress={() => {
               const e = navigation.emit({ type: 'tabPress', target: route.key, canPreventDefault: true });
               if (!fokus && !e.defaultPrevented) navigation.navigate(route.name, route.params);
@@ -101,7 +116,10 @@ function TabBar({ state, navigation }) {
               backgroundColor: fokus ? C.primary : C.bg, flexShrink: 1,
             }}
           >
-            <Icon name={t.icon} size={banyak ? 20 : 22} color={fokus ? C.text : t.warna} />
+            <View>
+              <Icon name={t.icon} size={banyak ? 20 : 22} color={fokus ? C.text : t.warna} />
+              <Badge angka={badge} style={{ position: 'absolute', right: -12, top: -10 }} />
+            </View>
             {fokus ? (
               <Text style={{ fontFamily: F.judulSemi, fontSize: banyak ? 13 : 14, color: C.text }} numberOfLines={1}>{t.label}</Text>
             ) : null}
@@ -177,6 +195,17 @@ function Root() {
   );
 }
 
+// Angka badge dimuat ulang setiap pindah layar (paling sering tiap 3 detik, lihat RingkasanContext)
+function Navigasi({ fontSiap }) {
+  const { muatJikaPerlu } = useRingkasan();
+  return (
+    <NavigationContainer onStateChange={muatJikaPerlu}>
+      <StatusBar style="dark" />
+      {fontSiap ? <Root /> : <Loading />}
+    </NavigationContainer>
+  );
+}
+
 export default function App() {
   const [fontSiap] = useFonts({
     Poppins_400Regular, Poppins_500Medium, Poppins_600SemiBold, Poppins_700Bold, Fredoka_600SemiBold, Fredoka_700Bold,
@@ -185,10 +214,9 @@ export default function App() {
     <SafeAreaProvider>
       <AuthProvider>
         <AnakProvider>
-          <NavigationContainer>
-            <StatusBar style="dark" />
-            {fontSiap ? <Root /> : <Loading />}
-          </NavigationContainer>
+          <RingkasanProvider>
+            <Navigasi fontSiap={fontSiap} />
+          </RingkasanProvider>
         </AnakProvider>
       </AuthProvider>
     </SafeAreaProvider>

@@ -1,21 +1,24 @@
 // Layar Masuk dan Daftar, dengan validasi form
 import React, { useState } from 'react';
-import { KeyboardAvoidingView, Platform, Pressable, ScrollView, Text, View } from 'react-native';
+import { KeyboardAvoidingView, Pressable, ScrollView, Text, View } from 'react-native';
 import { useAuth } from '../context/AuthContext';
 import { pesanUntukPengguna } from '../utils/pesanError';
 import { teksAjakMasuk } from '../utils/menu';
 import { Icon } from '../components/icons';
-import { AppBar, Bubble, Button, C, Card, Dekor, F, Field, IconBox, InfoBox, Loading, Maskot, Screen, s, useIsiTab } from '../components/ui';
+import { PERILAKU_KEYBOARD } from '../components/lembarAksi';
+import { AppBar, Bubble, Button, C, Card, Chip, Dekor, F, Field, IconBox, InfoBox, Loading, Maskot, Screen, s, useIsiTab } from '../components/ui';
 import { KolomFasilitas } from '../components/pilihFasilitas';
 import { MaskotHidup } from '../components/gerak';
-import { bodyDaftar, PERAN_DAFTAR, statusAkun, teksStatusAkun, validasiPeran } from '../utils/akunPeran';
+import {
+  LAINNYA, PERAN_DAFTAR, PILIHAN_SPESIALISASI, bodyDaftar, statusAkun, teksStatusAkun, validasiPeran,
+} from '../utils/akunPeran';
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 function Shell({ children, hiasan }) {
   return (
     <Screen>
-      <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+      <KeyboardAvoidingView style={{ flex: 1 }} behavior={PERILAKU_KEYBOARD}>
         <ScrollView contentContainerStyle={[s.content, { paddingBottom: 40 }]} keyboardShouldPersistTaps="handled">
           {hiasan}
           {children}
@@ -177,7 +180,7 @@ export function RegisterScreen({ navigation }) {
   const [form, setForm] = useState({ name: '', email: '', password: '', confirm: '' });
   // Isian khusus dokter dan petugas (lihat utils/akunPeran.js)
   const [isian, setIsian] = useState({
-    fasilitas: null, spesialisasi: '', tempatPraktik: '', terimaKonsultasi: true, biayaKonsultasi: '',
+    fasilitas: null, spesialisasiPilihan: '', spesialisasiLain: '', tempatPraktik: '', terimaKonsultasi: true, biayaKonsultasi: '',
     terimaHomeService: false, areaLayanan: '', biayaHomeService: '',
   });
   const [setuju, setSetuju] = useState(false);
@@ -245,8 +248,19 @@ export function RegisterScreen({ navigation }) {
 
       {peran === 'dokter' ? (
         <>
-          <Field label="Spesialisasi" icon="heart" value={isian.spesialisasi} onChangeText={setI('spesialisasi')}
-            error={errors.spesialisasi} placeholder="Contoh: Dokter umum" />
+          {/* Spesialisasi wajib (kontrak 1.5.0, minimal 3 huruf): pilih chip, "Lainnya" membuka isian teks */}
+          <Text style={s.label}>Spesialisasi</Text>
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: errors.spesialisasi && isian.spesialisasiPilihan !== LAINNYA ? 4 : 16 }}>
+            {PILIHAN_SPESIALISASI.map((p) => (
+              <Chip besar key={p} label={p} active={isian.spesialisasiPilihan === p}
+                onPress={() => { setI('spesialisasiPilihan')(p); setErrors((e) => ({ ...e, spesialisasi: undefined })); }} />
+            ))}
+          </View>
+          {isian.spesialisasiPilihan === LAINNYA ? (
+            <Field label="Tulis spesialisasimu" icon="heart" value={isian.spesialisasiLain} error={errors.spesialisasi}
+              onChangeText={(x) => { setI('spesialisasiLain')(x); setErrors((e) => ({ ...e, spesialisasi: undefined })); }}
+              placeholder="Contoh: Spesialis tumbuh kembang anak" maxLength={100} />
+          ) : errors.spesialisasi ? <Text style={[s.error, { marginTop: 0, marginBottom: 12 }]}>{errors.spesialisasi}</Text> : null}
           <Field label="Tempat praktik (boleh kosong)" icon="puskesmas" value={isian.tempatPraktik} onChangeText={setI('tempatPraktik')}
             placeholder="Nama klinik, faskes, atau praktik mandiri" />
           <Text style={s.label}>Layanan yang kamu buka</Text>
@@ -269,17 +283,28 @@ export function RegisterScreen({ navigation }) {
         </>
       ) : null}
 
-      {peran !== 'orang_tua' ? (
-        <InfoBox icon="clock" style={{ marginBottom: 16 }}
-          text="Akun dokter dan petugas diperiksa admin dulu. Kamu tetap bisa masuk, dan fitur untuk peranmu terbuka setelah akun disetujui." />
-      ) : null}
       <Centang aktif={setuju} onPress={() => setSetuju((v) => !v)} teks={persetujuan} />
       {errors.setuju ? <Text style={[s.error, { marginTop: -6 }]}>{errors.setuju}</Text> : null}
       {serverError ? <Text style={[s.error, { marginTop: 12 }]}>{serverError}</Text> : null}
-      <View style={[s.row, { gap: 6, marginTop: 24, marginBottom: 24 }]}>
-        <Maskot pose="halo" size={76} />
-        <Bubble text="Yuk mulai catat! 🌱" />
-      </View>
+      {peran === 'orang_tua' ? (
+        <View style={[s.row, { gap: 6, marginTop: 24, marginBottom: 24 }]}>
+          <Maskot pose="halo" size={76} />
+          <Bubble text="Yuk mulai catat! 🌱" />
+        </View>
+      ) : (
+        // Peringatan mencolok khusus dokter dan petugas, tepat di atas tombol Daftar (tombol tetap aktif)
+        <View accessibilityRole="alert" style={[s.row, {
+          gap: 12, alignItems: 'flex-start', marginTop: 20, marginBottom: 20, padding: 16, borderRadius: 20,
+          backgroundColor: '#FFE1A8', borderWidth: 2, borderColor: C.primary,
+        }]}>
+          <View style={{ width: 36, height: 36, borderRadius: 18, backgroundColor: C.orange, alignItems: 'center', justifyContent: 'center' }}>
+            <Icon name="alert" size={20} color={C.white} />
+          </View>
+          <Text style={{ flex: 1, fontFamily: F.bold, fontSize: 14, lineHeight: 20, color: '#5A3200' }}>
+            Akun dokter dan petugas faskes harus diperiksa admin dulu. Kamu baru bisa memakai fitur peranmu setelah akun disetujui.
+          </Text>
+        </View>
+      )}
       <Button title="Daftar" onPress={submit} loading={loading} />
       <TautanBawah teks="Sudah punya akun?" aksi="Masuk" onPress={() => navigation.navigate('Login')} />
     </Shell>

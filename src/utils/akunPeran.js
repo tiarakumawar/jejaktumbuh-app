@@ -22,13 +22,37 @@ export function angkaRupiah(teks) {
   return angka ? Number(angka) : 0;
 }
 
-// Isian khusus peran. isian: { fasilitas, spesialisasi, tempatPraktik, terimaKonsultasi, biayaKonsultasi,
+// ---------- Spesialisasi dokter (kontrak 1.5.0: wajib, teks bebas, minimal 3 huruf) ----------
+// Dipilih lewat chip; "Lainnya" membuka isian teks.
+export const PILIHAN_SPESIALISASI = ['Dokter umum', 'Spesialis anak', 'Spesialis gizi klinik', 'Dokter gigi anak', 'Lainnya'];
+export const LAINNYA = 'Lainnya';
+
+// Hanya huruf yang dihitung (angka, spasi, dan tanda baca tidak), sama dengan aturan server
+export const hitungHuruf = (teks) => (String(teks || '').match(/\p{L}/gu) || []).length;
+
+// Teks spesialisasi yang dikirim. isian: { spesialisasiPilihan, spesialisasiLain } (atau spesialisasi teks lama)
+export function spesialisasiDari(isian = {}) {
+  if (isian.spesialisasiPilihan === LAINNYA) return String(isian.spesialisasiLain || '').trim();
+  return String(isian.spesialisasiPilihan || isian.spesialisasi || '').trim();
+}
+
+// Pesan galat spesialisasi atau ''
+export function validasiSpesialisasi(isian = {}) {
+  if (isian.spesialisasiPilihan === LAINNYA) {
+    return hitungHuruf(isian.spesialisasiLain) >= 3 ? '' : 'Tulis spesialisasimu, minimal 3 huruf.';
+  }
+  if (!spesialisasiDari(isian)) return 'Pilih spesialisasi.';
+  return hitungHuruf(spesialisasiDari(isian)) >= 3 ? '' : 'Spesialisasi minimal 3 huruf.';
+}
+
+// Isian khusus peran. isian: { fasilitas, spesialisasiPilihan, spesialisasiLain, tempatPraktik, terimaKonsultasi, biayaKonsultasi,
 // terimaHomeService, areaLayanan, biayaHomeService }. Hasil: { namaKolom: pesan }.
 export function validasiPeran(peran, isian = {}) {
   const e = {};
   if (peran === 'petugas' && !isian.fasilitas?.id) e.fasilitas = 'Pilih faskes tempat kamu bertugas.';
   if (peran === 'dokter') {
-    if (String(isian.spesialisasi || '').trim().length < 3) e.spesialisasi = 'Isi spesialisasi, misalnya Dokter umum.';
+    const galat = validasiSpesialisasi(isian);
+    if (galat) e.spesialisasi = galat;
     if (!isian.terimaKonsultasi && !isian.terimaHomeService) e.layanan = 'Pilih minimal satu layanan.';
     if (isian.terimaHomeService) {
       if (String(isian.areaLayanan || '').trim().length < 3) e.areaLayanan = 'Isi kecamatan atau kota tempat kamu bisa berkunjung.';
@@ -44,7 +68,7 @@ export function bodyDaftar(peran, { name, email, password }, isian = {}) {
   if (peran === 'petugas') body.facility_id = isian.fasilitas?.id;
   if (peran === 'dokter') {
     Object.assign(body, {
-      spesialisasi: String(isian.spesialisasi || '').trim(),
+      spesialisasi: spesialisasiDari(isian),
       tempat_praktik: String(isian.tempatPraktik || '').trim(),
       terima_konsultasi: Boolean(isian.terimaKonsultasi),
       terima_home_service: Boolean(isian.terimaHomeService),

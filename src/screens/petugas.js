@@ -2,9 +2,10 @@
 // penghubungan anak (terima / tolak), dan data dasar anak yang terhubung atau punya jadwal di fasilitasnya. Petugas tidak melihat menu anak orang tua, riwayat jajan,
 // home service, atau konsultasi.
 import React, { useCallback, useState } from 'react';
-import { Alert, FlatList, Modal, Pressable, RefreshControl, Text, View } from 'react-native';
+import { Alert, FlatList, RefreshControl, Text, View } from 'react-native';
 import * as Api from '../services/ApiService';
 import { useAuth } from '../context/AuthContext';
+import { useRingkasan } from '../context/RingkasanContext';
 import { pesanUntukPengguna } from '../utils/pesanError';
 import { teksBiaya } from '../utils/fasilitas';
 import { STATUS_JADWAL } from '../utils/status';
@@ -15,6 +16,7 @@ import {
   useIsiTab,
 } from '../components/ui';
 import { BarisInfo, FormShell, PesanForm, PilihBagian, useMuatFokus } from '../components/formulir';
+import { LembarAksi } from '../components/lembarAksi';
 import { KartuJadwal } from './agenda';
 
 const jenisKelamin = (sex) => (sex === 'L' ? 'Laki-laki' : 'Perempuan');
@@ -195,45 +197,12 @@ export function FormLayananScreen({ navigation, route }) {
 // ---------- Tab Anak: pengajuan penghubungan (terima / tolak) dan anak terhubung ----------
 // Pengajuan dari GET /facility-links?filter=status='menunggu' (petugas melihat nama, jenis kelamin, usia).
 // Anak terhubung dan anak yang punya jadwal di fasilitas ini dari GET /children (data dasar, hanya-baca).
-function LembarTolak({ link, onTutup, onKirim }) {
-  const [alasan, setAlasan] = useState('');
-  const [galat, setGalat] = useState('');
-  const [proses, setProses] = useState(false);
-  async function kirim() {
-    if (alasan.trim().length < 3) { setGalat('Tulis alasan supaya orang tua tahu, misalnya alamat di luar wilayah kerja.'); return; }
-    setProses(true);
-    setGalat('');
-    try {
-      await onKirim(alasan.trim());
-    } catch (e) {
-      setGalat(pesanUntukPengguna(e));
-      setProses(false);
-    }
-  }
-  return (
-    <Modal animationType="slide" transparent visible onRequestClose={onTutup}>
-      <View style={{ flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(43,42,53,0.35)' }}>
-        <View style={{ backgroundColor: C.white, borderTopLeftRadius: 32, borderTopRightRadius: 32, padding: 20, paddingBottom: 28 }}>
-          <View style={[s.row, { justifyContent: 'space-between', marginBottom: 8 }]}>
-            <Text style={s.h2}>Tolak pengajuan {link.child_name}</Text>
-            <Pressable onPress={onTutup} hitSlop={10} accessibilityRole="button" accessibilityLabel="Tutup">
-              <Icon name="x" size={24} color={C.text} />
-            </Pressable>
-          </View>
-          <Field label="Alasan penolakan" icon="edit" value={alasan} onChangeText={(x) => { setAlasan(x); setGalat(''); }} multiline maxLength={500}
-            error={galat} placeholder="Contoh: alamat anak di luar wilayah kerja puskesmas" />
-          <Button title="Tolak pengajuan" variant="danger" onPress={kirim} loading={proses} />
-        </View>
-      </View>
-    </Modal>
-  );
-}
-
 const BAGIAN_ANAK = [['pengajuan', 'Pengajuan'], ['terhubung', 'Anak']];
 
 export function AnakPetugasScreen({ navigation }) {
   const isiTab = useIsiTab(); // jarak bawah setinggi tab bar
   const { auth } = useAuth();
+  const { muat: muatRingkasan } = useRingkasan();
   const [bagian, setBagian] = useState('pengajuan');
   const [tolak, setTolak] = useState(null);
   const [proses, setProses] = useState('');
@@ -259,6 +228,7 @@ export function AnakPetugasScreen({ navigation }) {
             try {
               await Api.ubahHubungFaskes(auth.token, link.id, { status: 'diterima' });
               await muatDiam();
+              muatRingkasan();
             } catch (e) {
               Alert.alert('Gagal menerima', pesanUntukPengguna(e));
             } finally {
@@ -318,11 +288,16 @@ export function AnakPetugasScreen({ navigation }) {
         ))}
       />
       {tolak ? (
-        <LembarTolak link={tolak} onTutup={() => setTolak(null)}
-          onKirim={async (alasan) => {
+        <LembarAksi judul={`Tolak pengajuan ${tolak.child_name}`} onTutup={() => setTolak(null)}
+          keterangan="Alasan ini tampil di Profil Anak milik orang tua."
+          catatan={{ label: 'Alasan penolakan', placeholder: 'Contoh: alamat anak di luar wilayah kerja puskesmas', maks: 500 }}
+          aksi={[{ kode: 'tolak', title: 'Tolak pengajuan', variant: 'danger', wajibCatatan: true,
+            pesanWajib: 'Tulis alasan supaya orang tua tahu, misalnya alamat di luar wilayah kerja.' }]}
+          onKirim={async (_, alasan) => {
             await Api.ubahHubungFaskes(auth.token, tolak.id, { status: 'ditolak', alasan });
             setTolak(null);
             await muatDiam();
+            muatRingkasan();
           }} />
       ) : null}
     </Screen>

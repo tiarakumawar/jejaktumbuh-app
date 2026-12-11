@@ -4,6 +4,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { Alert, FlatList, RefreshControl, Text, View } from 'react-native';
 import * as Api from '../services/ApiService';
 import { useAuth } from '../context/AuthContext';
+import { useRingkasan } from '../context/RingkasanContext';
 import { useAnak } from '../context/AnakContext';
 import { PESAN, pesanUntukPengguna } from '../utils/pesanError';
 import { teksWaktuServer } from '../utils/waktu';
@@ -12,7 +13,8 @@ import {
 } from '../utils/status';
 import { Icon } from '../components/icons';
 import { AppBar, Button, C, Card, Chip, Empty, ErrorBox, F, Field, IconBox, InfoBox, Loading, Screen, s, useIsiTab } from '../components/ui';
-import { BarisInfo, FormShell, PesanForm, PilihAnak, useMuatFokus } from '../components/formulir';
+import { BarisInfo, FormShell, KartuRingkasan, PesanForm, PilihAnak, useMuatFokus } from '../components/formulir';
+import { LembarAksi } from '../components/lembarAksi';
 import { PilihDokter, PilihSlot } from '../components/pilihDokter';
 import { idDokter, labelTanggal, teksBiayaDokter, utcKeWib } from '../utils/dokter';
 
@@ -148,16 +150,15 @@ export function PesanHomeServiceScreen({ navigation, route }) {
             placeholder="Jalan, nomor rumah, RT/RW" hint="Alamat lengkap baru terlihat dokter setelah ia menerima pesananmu." />
           <Field label="Keluhan" icon="edit" value={complaint} maxLength={1000} multiline
             onChangeText={(t) => { setComplaint(t); hapusError('complaint'); }} error={errors.complaint} placeholder="Contoh: demam 2 hari" />
+          {/* Biaya hanya ditampilkan; server mengambilnya dari profil dokter saat pesanan dibuat */}
           {dokter ? (
-            <Card style={{ padding: 16 }}>
-              <Text style={s.h3}>Ringkasan</Text>
-              <BarisInfo icon="user" label="Dokter">{dokter.name}</BarisInfo>
-              <BarisInfo icon="clock" label="Waktu kunjungan">
-                {wib ? `${labelTanggal(wib.tanggal).panjang}, ${wib.jam} WIB` : 'Belum dipilih'}
-              </BarisInfo>
-              {/* Biaya hanya ditampilkan; server mengambilnya dari profil dokter saat pesanan dibuat */}
-              <BarisInfo icon="info" label="Biaya kunjungan (dari profil dokter)">{teksBiayaDokter(dokter)}</BarisInfo>
-            </Card>
+            <KartuRingkasan
+              baris={[
+                ['Dokter', dokter.name],
+                ['Waktu kunjungan', wib ? `${labelTanggal(wib.tanggal).panjang}, ${wib.jam} WIB` : 'Belum dipilih'],
+              ]}
+              total={['Biaya kunjungan', teksBiayaDokter(dokter)]}
+              catatan="Biaya diambil dari profil dokter." />
           ) : null}
           <InfoBox text="Kamu bisa membatalkan selama pesanan belum diterima dokter." />
           <PesanForm teks={serverError} onRetry={simpan} memuat={loading} />
@@ -205,15 +206,17 @@ export function HomeServiceDetailScreen({ navigation, route }) {
   const saya = auth.user.id;
   const fn = useCallback(() => Api.getHomeVisit(auth.token, id), [auth.token, id]);
   const { data: h, error, refreshing, reload, setData } = useMuatFokus(fn);
+  const { muat: muatRingkasan } = useRingkasan();
   const [proses, setProses] = useState('');
   const [aksiError, setAksiError] = useState('');
-  const [catatan, setCatatan] = useState('');
+  const [lembar, setLembar] = useState(''); // '' | 'selesai' | 'ditolak'
 
   async function jalankan(nama, f) {
     setAksiError('');
     setProses(nama);
     try {
       setData(await f());
+      muatRingkasan(); // pesanan menunggu dan kunjungan hari ini berubah
     } catch (e) {
       setAksiError(pesanUntukPengguna(e));
     } finally {
@@ -297,29 +300,37 @@ export function HomeServiceDetailScreen({ navigation, route }) {
                   () => jalankan('batal', () => Api.cancelHomeVisit(auth.token, id)), true)} />
             ) : null}
 
-            {/* Dokter */}
+            {/* Dokter: terima langsung (konfirmasi); tolak dan selesai lewat lembar aksi dengan catatan di atas tombol */}
             {aksiDokter.includes('diterima') ? (
-              <View>
-                <Button title="Terima Pesanan" onPress={terima} loading={proses === 'diterima'} style={{ marginBottom: 12 }} />
-              </View>
-            ) : null}
-            {aksiDokter.includes('ditolak') || aksiDokter.includes('selesai') ? (
-              <Field label="Catatan (boleh kosong)" icon="edit" value={catatan} onChangeText={setCatatan} multiline maxLength={1000}
-                placeholder={aksiDokter.includes('selesai') ? 'Contoh: anak diberi obat penurun panas' : 'Contoh: di luar jangkauan'} />
+              <Button title="Terima Pesanan" onPress={terima} loading={proses === 'diterima'} style={{ marginBottom: 12 }} />
             ) : null}
             {aksiDokter.includes('selesai') ? (
-              <Button title="Tandai Selesai" loading={proses === 'selesai'} style={{ marginBottom: 12 }}
-                onPress={() => tanya('Tandai selesai?', '', 'Ya', () => jalankan('selesai', () => Api.finishHomeVisit(auth.token, id, catatan.trim())))} />
+              <Button title="Tandai Selesai" onPress={() => setLembar('selesai')} style={{ marginBottom: 12 }} />
             ) : null}
             {aksiDokter.includes('ditolak') ? (
-              <Button title="Tolak Pesanan" variant="danger" loading={proses === 'ditolak'}
-                onPress={() => tanya('Tolak pesanan?', 'Pesanan ini tidak akan bisa kamu terima lagi.', 'Tolak',
-                  () => jalankan('ditolak', () => Api.rejectHomeVisit(auth.token, id, catatan.trim())), true)} />
+              <Button title="Tolak Pesanan" variant="danger" onPress={() => setLembar('ditolak')} disabled={Boolean(proses)} />
             ) : null}
             <Text style={[s.small, { textAlign: 'center', marginTop: 16 }]}>Tarik ke bawah untuk memperbarui status.</Text>
           </View>
         )}
       />
+      {lembar ? (
+        <LembarAksi judul={lembar === 'selesai' ? 'Tandai kunjungan selesai' : 'Tolak pesanan'} onTutup={() => setLembar('')}
+          keterangan={`${h.child_name || 'Pasien'} · ${teksWaktuServer(h.scheduled_at)}`}
+          catatan={{
+            label: 'Catatan untuk orang tua (boleh kosong)', maks: 1000,
+            placeholder: lembar === 'selesai' ? 'Contoh: anak diberi obat penurun panas' : 'Contoh: di luar jangkauan',
+          }}
+          aksi={[lembar === 'selesai'
+            ? { kode: 'selesai', title: 'Tandai selesai', konfirmasi: { judul: 'Tandai selesai?', pesan: 'Kunjungan ini akan tercatat selesai.', ya: 'Ya, selesai' } }
+            : { kode: 'ditolak', title: 'Tolak pesanan', variant: 'danger', konfirmasi: { judul: 'Tolak pesanan?', pesan: 'Pesanan ini tidak akan bisa kamu terima lagi.', ya: 'Tolak', bahaya: true } }]}
+          onKirim={async (kode, catatan) => {
+            const baru = kode === 'selesai' ? await Api.finishHomeVisit(auth.token, id, catatan) : await Api.rejectHomeVisit(auth.token, id, catatan);
+            setData(baru);
+            setLembar('');
+            muatRingkasan();
+          }} />
+      ) : null}
     </Screen>
   );
 }

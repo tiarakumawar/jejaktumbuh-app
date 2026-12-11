@@ -1,10 +1,11 @@
 // Potongan tampilan yang dipakai layar jadwal, home service, konsultasi, dan riwayat jajan.
 // Semua dibangun dari komponen di ui.js supaya gayanya sama.
 import React, { useCallback, useRef, useState } from 'react';
-import { KeyboardAvoidingView, Platform, ScrollView, Text, View } from 'react-native';
+import { KeyboardAvoidingView, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
 import { pesanUntukPengguna } from '../utils/pesanError';
-import { AppBar, Button, C, Card, Chip, Empty, IconBox, Screen, s } from './ui';
+import { AppBar, Badge, Button, C, Card, Chip, Empty, F, IconBox, Screen, s } from './ui';
+import { PERILAKU_KEYBOARD } from './lembarAksi';
 
 // Kartu "Catat pertumbuhan di luar jadwal": SAMA di Profil Anak dan layar Pemeriksaan.
 // Membuka form Catat Pengukuran tanpa appointment (tidak berhubungan dengan jadwal wajib).
@@ -46,8 +47,9 @@ export function useMuatFokus(fn) {
 export function FormShell({ title, onBack, children }) {
   return (
     <Screen>
-      <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-        <ScrollView contentContainerStyle={[s.content, { paddingBottom: 40 }]} keyboardShouldPersistTaps="handled">
+      {/* Keyboard tidak menutupi kolom (lihat lembarAksi.js); geser daftar ke bawah menutup keyboard */}
+      <KeyboardAvoidingView style={{ flex: 1 }} behavior={PERILAKU_KEYBOARD}>
+        <ScrollView contentContainerStyle={[s.content, { paddingBottom: 40 }]} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag">
           <AppBar title={title} onBack={onBack} />
           {children}
         </ScrollView>
@@ -85,6 +87,37 @@ export function BarisInfo({ icon, label, children, tone = 'yellow' }) {
   );
 }
 
+// Kartu "Ringkasan" sebelum mengirim pesanan (Dokter ke Rumah; dipakai juga untuk ringkasan lain dengan gaya sama).
+// Jarak judul ke isi 12 px, antar baris 10 px, label di kiri dan nilai di kanan, garis tipis di atas baris biaya.
+// baris: [[label, nilai]]. total: [label, nilai] (baris biaya, opsional). catatan: teks kecil di bawah (opsional).
+const GARIS_RINGKASAN = '#E6D6BE';
+function BarisRingkas({ label, nilai, tebal }) {
+  return (
+    <View style={[s.row, { alignItems: 'flex-start', gap: 12 }]}>
+      <Text style={{ fontFamily: F.regular, fontSize: 13, lineHeight: 19, color: C.muted }}>{label}</Text>
+      <Text style={{ flex: 1, fontFamily: tebal ? F.bold : F.semibold, fontSize: tebal ? 14 : 13, lineHeight: 19, color: C.text, textAlign: 'right' }}>
+        {nilai}
+      </Text>
+    </View>
+  );
+}
+export function KartuRingkasan({ judul = 'Ringkasan', baris = [], total, catatan, style }) {
+  return (
+    <Card style={[{ padding: 16 }, style]}>
+      <Text style={s.h3}>{judul}</Text>
+      <View style={{ marginTop: 12, gap: 10 }}>
+        {baris.map(([label, nilai]) => <BarisRingkas key={label} label={label} nilai={nilai} />)}
+        {total ? (
+          <View style={{ borderTopWidth: StyleSheet.hairlineWidth * 2, borderTopColor: GARIS_RINGKASAN, paddingTop: 10 }}>
+            <BarisRingkas label={total[0]} nilai={total[1]} tebal />
+          </View>
+        ) : null}
+      </View>
+      {catatan ? <Text style={[s.small, { marginTop: 8, lineHeight: 17 }]}>{catatan}</Text> : null}
+    </Card>
+  );
+}
+
 // Pesan error di bawah form (dari server, bukan error per kolom)
 // onRetry (opsional): tampilkan tombol "Coba lagi" di bawah pesan
 export function PesanForm({ teks, onRetry, memuat }) {
@@ -98,12 +131,19 @@ export function PesanForm({ teks, onRetry, memuat }) {
   );
 }
 
-// Pilihan bagian dengan chip (misalnya Jadwal / Home Service / Konsultasi)
+// Pilihan bagian dengan chip (misalnya Jadwal / Home Service / Konsultasi).
+// pilihan: [[kode, label, badge?]]; badge = angka notifikasi di sudut chip
 export function PilihBagian({ pilihan, value, onChange, style }) {
   return (
-    <ScrollView horizontal showsHorizontalScrollIndicator={false} style={[{ marginHorizontal: -20, marginBottom: 16, flexGrow: 0 }, style]}
-      contentContainerStyle={{ gap: 8, paddingHorizontal: 20 }}>
-      {pilihan.map(([k, label]) => <Chip besar key={k} label={label} active={value === k} onPress={() => onChange(k)} />)}
+    // paddingTop memberi ruang untuk badge di sudut chip (ScrollView memotong isi yang keluar batas)
+    <ScrollView horizontal showsHorizontalScrollIndicator={false} style={[{ marginHorizontal: -20, marginTop: -8, marginBottom: 16, flexGrow: 0 }, style]}
+      contentContainerStyle={{ gap: 8, paddingHorizontal: 20, paddingTop: 8 }}>
+      {pilihan.map(([k, label, badge]) => (
+        <View key={k}>
+          <Chip besar label={label} active={value === k} onPress={() => onChange(k)} />
+          <Badge angka={badge} style={{ position: 'absolute', right: -4, top: -6 }} />
+        </View>
+      ))}
     </ScrollView>
   );
 }

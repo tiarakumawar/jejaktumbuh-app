@@ -1,7 +1,7 @@
 // Tab Akun: data akun, ubah profil, ganti password, layanan yang terhubung, dan keluar.
-// Isi menyesuaikan peran: orang tua, petugas fasilitas, atau dokter.
+// Isi menyesuaikan peran: orang tua, petugas fasilitas, dokter, atau admin.
 import React, { useCallback, useEffect, useState } from 'react';
-import { Alert, KeyboardAvoidingView, Platform, Pressable, ScrollView, Text, View } from 'react-native';
+import { Alert, KeyboardAvoidingView, Pressable, ScrollView, Text, View } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
 import { useAuth } from '../context/AuthContext';
 import { useAnak } from '../context/AnakContext';
@@ -10,6 +10,7 @@ import { warnaInisial } from '../utils/profil';
 import * as Api from '../services/ApiService';
 import { pesanUntukPengguna } from '../utils/pesanError';
 import { Icon } from '../components/icons';
+import { PERILAKU_KEYBOARD } from '../components/lembarAksi';
 import {
   AppBar, Avatar, Bulatan, Button, C, Card, F, Field, IconBox, InfoBox, Screen, TombolIkon, inisial, s, useIsiTab,
 } from '../components/ui';
@@ -19,7 +20,11 @@ import appConfig from '../../app.json';
 // Versi aplikasi diambil dari app.json, sama dengan versi APK
 export const VERSI_APP = appConfig.expo.version;
 
-export const NAMA_PERAN = { orang_tua: 'Orang tua', petugas: 'Petugas fasilitas', dokter: 'Dokter' };
+export const NAMA_PERAN = { orang_tua: 'Orang tua', petugas: 'Petugas fasilitas', dokter: 'Dokter', admin: 'Admin' };
+// Warna badge peran di kartu profil (latar, teks); kontras teks di atas 4,5
+const WARNA_PERAN = {
+  orang_tua: [C.greenLight, '#1B6B45'], petugas: [C.blueLight, '#1F4F8F'], dokter: [C.blueLight, '#1F4F8F'], admin: [C.orangeLight, '#9A4A0C'],
+};
 const TELEPON_RE = /^[0-9 +()-]*$/;
 
 function Menu({ icon, label, onPress, buka, tone = 'primary', warna = C.text, panah = true }) {
@@ -161,8 +166,8 @@ export function AkunScreen({ navigation }) {
               </Text>
               <TombolIkon icon="edit" size={30} warna={C.white} label="Ubah profil" onPress={() => navigation.navigate('EditProfil')} />
             </View>
-            <View style={{ marginTop: 6, backgroundColor: orangTua ? C.greenLight : C.blueLight, borderRadius: 999, paddingHorizontal: 10, paddingVertical: 3 }}>
-              <Text style={{ fontFamily: F.semibold, fontSize: 12, color: orangTua ? '#1B6B45' : '#1F4F8F' }}>
+            <View style={{ marginTop: 6, backgroundColor: (WARNA_PERAN[role] || WARNA_PERAN.dokter)[0], borderRadius: 999, paddingHorizontal: 10, paddingVertical: 3 }}>
+              <Text style={{ fontFamily: F.semibold, fontSize: 12, color: (WARNA_PERAN[role] || WARNA_PERAN.dokter)[1] }}>
                 {NAMA_PERAN[role] || role}{statusAkun === 'menunggu' ? ' · menunggu verifikasi' : statusAkun === 'ditolak' ? ' · ditolak' : ''}
               </Text>
             </View>
@@ -224,7 +229,7 @@ export function AkunScreen({ navigation }) {
 function FormShell({ title, navigation, children }) {
   return (
     <Screen>
-      <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+      <KeyboardAvoidingView style={{ flex: 1 }} behavior={PERILAKU_KEYBOARD}>
         <ScrollView contentContainerStyle={[s.content, { paddingBottom: 40 }]} keyboardShouldPersistTaps="handled">
           <AppBar title={title} onBack={() => navigation.goBack()} />
           {children}

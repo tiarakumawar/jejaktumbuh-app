@@ -2,33 +2,45 @@
 // Tidak realtime: tarik ke bawah untuk melihat balasan baru.
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
-  Alert, FlatList, KeyboardAvoidingView, Platform, Pressable, RefreshControl, Text, View,
+  Alert, FlatList, KeyboardAvoidingView, Pressable, RefreshControl, Text, View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as Api from '../services/ApiService';
+import { useFocusEffect } from '@react-navigation/native';
 import { useAuth } from '../context/AuthContext';
+import { useRingkasan } from '../context/RingkasanContext';
 import { useAnak } from '../context/AnakContext';
 import { pesanUntukPengguna } from '../utils/pesanError';
 import { teksWaktuServer } from '../utils/waktu';
 import { bisaBalasKonsul, bisaTutupKonsul, infoStatus, STATUS_KONSUL } from '../utils/status';
 import { Icon } from '../components/icons';
+import { PERILAKU_KEYBOARD } from '../components/lembarAksi';
 import {
-  AppBar, Button, C, Card, Chip, Empty, ErrorBox, F, Field, IconBox, InfoBox, KolomPanjang, Loading, Screen, s,
+  AppBar, Button, C, Card, Chip, Empty, ErrorBox, F, Field, IconBox, InfoBox, KolomPanjang, Loading, MERAH_BADGE, Screen, s,
   useIsiTab,
 } from '../components/ui';
 import { FormShell, PesanForm, PilihAnak, useMuatFokus } from '../components/formulir';
 import { PilihDokter } from '../components/pilihDokter';
 import { idDokter } from '../utils/dokter';
 
-// Kartu satu konsultasi (dipakai orang tua dan dokter)
+// Kartu satu konsultasi (dipakai orang tua dan dokter). belum_dibaca (kontrak 1.5.0): titik merah dan judul tebal.
 export function KartuKonsultasi({ item, onPress }) {
   const st = infoStatus(STATUS_KONSUL, item.status);
   return (
     <Card onPress={onPress} style={{ padding: 14 }}>
       <View style={[s.row, { gap: 12, alignItems: 'flex-start' }]}>
-        <IconBox name="mail" tone="orange" size={46} iconSize={22} radius={14} />
+        <View>
+          <IconBox name="mail" tone="orange" size={46} iconSize={22} radius={14} />
+          {item.belum_dibaca ? (
+            <View style={{ position: 'absolute', right: -3, top: -3, width: 14, height: 14, borderRadius: 7, backgroundColor: MERAH_BADGE, borderWidth: 2, borderColor: C.white }} />
+          ) : null}
+        </View>
         <View style={{ flex: 1 }}>
-          <Text style={s.h3} numberOfLines={1}>{item.topic}</Text>
+          <View style={[s.row, { gap: 6 }]}>
+            <Text style={[s.h3, { flexShrink: 1 }]} numberOfLines={1}
+              accessibilityLabel={item.belum_dibaca ? `${item.topic}, ada pesan belum dibaca` : item.topic}>{item.topic}</Text>
+            {item.belum_dibaca ? <Text style={{ fontFamily: F.semibold, fontSize: 11, color: MERAH_BADGE }}>Baru</Text> : null}
+          </View>
           <Text style={[s.small, { marginTop: 2 }]}>{item.child_name}</Text>
           {item.doctor_name ? (
             <View style={[s.row, { gap: 4, marginTop: 2 }]}>
@@ -157,6 +169,15 @@ export function KonsultasiDetailScreen({ navigation, route }) {
     return { k, pesan };
   }, [auth.token, id]);
   const { data, error, refreshing, reload, muatDiam } = useMuatFokus(fn);
+  const { muat: muatRingkasan } = useRingkasan();
+  // Tandai sudah dibaca setiap layar dibuka (kontrak 1.5.0), lalu hitung ulang badge.
+  // Hanya orang tua pemilik dan dokter yang dipilih; akun lain dibalas 404 dan diabaikan.
+  useFocusEffect(useCallback(() => {
+    if (role !== 'orang_tua' && role !== 'dokter') return undefined;
+    let aktif = true;
+    Api.tandaiKonsulDibaca(auth.token, id).then(() => aktif && muatRingkasan()).catch(() => {});
+    return () => { aktif = false; };
+  }, [auth.token, id, role, muatRingkasan]));
   const [balasan, setBalasan] = useState('');
   const [mengirim, setMengirim] = useState(false);
   const [aksiError, setAksiError] = useState('');
@@ -172,6 +193,7 @@ export function KonsultasiDetailScreen({ navigation, route }) {
       await Api.sendConsultationMessage(auth.token, id, teks);
       setBalasan('');
       await muatDiam();
+      muatRingkasan(); // membalas mengubah angka belum dibalas dan belum dibaca
       setTimeout(() => daftarRef.current?.scrollToEnd({ animated: true }), 200);
     } catch (e) {
       setAksiError(pesanUntukPengguna(e));
@@ -191,6 +213,7 @@ export function KonsultasiDetailScreen({ navigation, route }) {
           try {
             await Api.closeConsultation(auth.token, id);
             await muatDiam();
+            muatRingkasan();
           } catch (e) {
             setAksiError(pesanUntukPengguna(e));
           }
@@ -235,7 +258,7 @@ export function KonsultasiDetailScreen({ navigation, route }) {
 
   return (
     <Screen>
-      <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+      <KeyboardAvoidingView style={{ flex: 1 }} behavior={PERILAKU_KEYBOARD}>
         <FlatList
           ref={daftarRef}
           contentContainerStyle={[s.content, { paddingBottom: 16 }]}

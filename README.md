@@ -12,6 +12,7 @@ Bagian dari Tugas Besar TST x PAWM 2026, tema Health & Wellbeing.
 | demo@jejaktumbuh.id | demo12345 | orang tua (2 anak contoh) |
 | petugas.dago@jejaktumbuh.id | petugas12345 | petugas UPTD Puskesmas Dago |
 | dokter@jejaktumbuh.id | dokter12345 | dokter |
+| admin.demo@jejaktumbuh.id | admin12345 | admin (verifikasi akun dokter dan petugas) |
 
 ## Cara menjalankan
 
@@ -42,8 +43,9 @@ Navigasi memakai **Stack** (detail, form) dan **Bottom Tab** yang berbeda per pe
 |---|---|---|
 | Tamu (belum login) | tanpa tab, mulai dari beranda tamu | sapaan, tombol Masuk dan Daftar, 4 menu (Cek Jajan, Kuis, Fasilitas, Artikel), Tips hari ini, Artikel terbaru |
 | Orang tua | Beranda, Anakku, Fasilitas, Agenda, Akun | sapaan sesuai waktu, kartu anak yang bisa digeser (warna tema, hitung mundur periksa), 4 menu (Cek Jajan, Konsultasi, Dokter, Kuis), kartu jadwal pemeriksaan, Tips sesuai umur anak, Artikel terbaru; pengukuran dan status gizi, puskesmas per anak, layanan fasilitas, jadwal pemeriksaan (layanan wajib dipilih), home service dengan pembayaran simulasi, konsultasi, riwayat jajan |
-| Petugas | Jadwal, Layanan, Anak, Akun | konfirmasi, tolak, batalkan (jadwal wajib), pindah, catat pengukuran, dan selesaikan jadwal di fasilitasnya; kelola layanan dan jam layanan; terima atau tolak pengajuan penghubungan anak; data dasar anak (hanya-baca) |
-| Dokter | Home Service, Konsultasi, Pasien, Akun | pesanan dokter ke rumah (menunggu, diterima, selesai, ditolak), balas konsultasi, data anak terkait (hanya-baca); Akun: Profil dokter dan Jam praktik |
+| Petugas | Dashboard, Jadwal, Layanan, Anak, Akun | dashboard (faskes, angka hari ini, jadwal hari ini dengan Catat pengukuran, menu cepat); konfirmasi, tolak, batalkan (jadwal wajib), pindah, catat pengukuran, dan selesaikan jadwal di fasilitasnya; kelola layanan dan jam layanan; terima atau tolak pengajuan penghubungan anak; data dasar anak (hanya-baca) |
+| Dokter | Dashboard, Home Service, Konsultasi, Pasien, Akun | dashboard (status jam konsultasi, angka, kunjungan hari ini, menu cepat); pesanan dokter ke rumah (menunggu, diterima, selesai, ditolak), balas konsultasi, data anak terkait (hanya-baca); Akun: Profil dokter dan Jam praktik |
+| Admin | Dashboard, Verifikasi, Akun | akun menunggu verifikasi dan angka ringkasan; terima atau tolak (alasan wajib) akun dokter dan petugas, terima ulang akun yang ditolak. Akun admin tidak bisa dibuat lewat Daftar |
 | Dokter / petugas belum diverifikasi | Status, Akun | layar "Akun sedang diverifikasi" atau "Akun ditolak" beserta alasan; aksi peran terkunci sampai admin menyetujui |
 
 Catatan perilaku:
@@ -58,7 +60,20 @@ Catatan perilaku:
 - **Tips** berganti tiap hari dan mengikuti umur anak yang sedang tampil di kartu (0-2, 2-5, 5-12, 12-18 tahun; kalau
   belum ada, tips umum). Setiap tips diringkas dari artikel yang ada di aplikasi, mencantumkan sumber, dan paling
   banyak 72 huruf supaya muat 2 baris (`src/utils/tips.js`). Jangan menambah tips tanpa artikel sumber.
-- Daftar akun memilih peran: orang tua (langsung aktif), dokter (spesialisasi, tempat praktik, layanan dan biaya), atau
+- Kontrak 1.5.0: angka badge dan dashboard dari `GET /ringkasan-saya` lewat `src/context/RingkasanContext.js`, dimuat
+  saat login, saat pindah layar (paling sering tiap 3 detik), saat aplikasi kembali dari latar belakang, saat layar ditarik,
+  dan sesudah aksi yang mengubahnya. Bulatan merah (`Badge` di `ui.js`, maksimal "9+") ada di ikon tab
+  (`BADGE_TAB` di `src/utils/ringkasan.js`), menu Konsultasi Beranda, chip Konsultasi di Agenda, judul Jadwal terdekat,
+  dan kartu Faskes di Profil Anak. Membuka konsultasi memanggil `POST /consultations/{id}/dibaca`; kartu Faskes menandai
+  pengajuan yang ditolak lewat `POST /facility-links/{id}/dibaca`.
+- Aksi dengan catatan atau alasan (petugas: status jadwal dan tolak pengajuan; dokter: tolak dan selesaikan pesanan;
+  admin: tolak akun) memakai `LembarAksi` di `src/components/lembarAksi.js`: kolom catatan selalu di atas tombol, isi
+  digulir ke kolom yang diketik, dan keyboard tidak menutupi kolom (`KeyboardAvoidingView` padding di iOS dan Android,
+  karena Android edge-to-edge tidak lagi mengecilkan jendela). Lembar pindah jadwal memakai kerangka `LembarBawah` yang sama.
+- Ringkasan sebelum mengirim pesanan memakai `KartuRingkasan` (`formulir.js`): label kiri, nilai kanan, garis tipis di atas biaya.
+- Dashboard dokter, petugas, dan admin ada di `src/screens/dashboard.js` (maskot pose `stetoskop`, `papan`, `kaca` di
+  `maskotPose.js`); verifikasi admin di `src/screens/admin.js` (aturan di `src/utils/admin.js`).
+- Daftar akun memilih peran: orang tua (langsung aktif), dokter (spesialisasi lewat chip, Lainnya minimal 3 huruf; tempat praktik, layanan dan biaya), atau
   petugas faskes (faskes tempat bertugas). Body dibuat `bodyDaftar` di `src/utils/akunPeran.js`. Status verifikasi dibaca
   dari `status_akun` dan disegarkan lewat `auth-refresh` (tombol Cek lagi).
 - Anak dihubungkan ke faskes lewat `/facility-links` (kontrak 1.4.2). `facility_id` anak tidak pernah dikirim ke
@@ -146,6 +161,9 @@ Semua layar memakai komponen di `src/components/ui.js` supaya ukuran dan jarak s
 | `src/utils/faskesAnak.js` | keadaan penghubungan anak ke faskes |
 | `src/utils/jadwalTerdekat.js` | baris kartu Jadwal terdekat di Beranda |
 | `src/utils/jamLayanan.js` | validasi dan body jam layanan / jam praktik |
+| `src/utils/ringkasan.js` | label badge ("9+") dan badge tab per peran |
+| `src/utils/admin.js` | daftar verifikasi, alasan penolakan, kartu angka admin |
+| `src/utils/dashboard.js` | kunjungan dan jadwal hari ini (WIB), status jam konsultasi dokter |
 | `src/utils/poseMaskot.js` | pose maskot sesuai status gizi |
 | `src/utils/statusGizi.js` | tingkat, label, dan warna badge status gizi |
 | `src/utils/konsultasi.js` | pembagian daftar konsultasi di tab dokter (kontrak lama dan 1.4.0) |

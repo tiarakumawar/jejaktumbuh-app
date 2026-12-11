@@ -1,12 +1,12 @@
 // Kartu "Faskes" di Profil Anak (orang tua): hubungkan anak ke puskesmas atau faskes lewat /facility-links.
 // Keadaan dihitung di utils/faskesAnak.js. Hubungan lama tetap berlaku sampai pengajuan baru diterima petugas.
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Alert, Text, View } from 'react-native';
 import * as Api from '../services/ApiService';
-import { keadaanFaskes } from '../utils/faskesAnak';
+import { ditolakBelumDilihat, keadaanFaskes } from '../utils/faskesAnak';
 import { pesanUntukPengguna } from '../utils/pesanError';
 import { LembarFasilitas } from './pilihFasilitas';
-import { Button, C, Card, F, IconBox, NADA, s } from './ui';
+import { Badge, Button, C, Card, F, IconBox, NADA, s } from './ui';
 
 function Lencana({ teks, nada }) {
   const n = NADA[nada];
@@ -17,10 +17,13 @@ function Lencana({ teks, nada }) {
   );
 }
 
-function Baris({ icon, tone, label, nama, lencana, nada }) {
+function Baris({ icon, tone, label, nama, lencana, nada, badge }) {
   return (
     <View style={[s.row, { gap: 12 }]}>
-      <IconBox name={icon} tone={tone} size={44} iconSize={22} radius={14} />
+      <View>
+        <IconBox name={icon} tone={tone} size={44} iconSize={22} radius={14} />
+        <Badge angka={badge} style={{ position: 'absolute', right: -8, top: -8 }} />
+      </View>
       <View style={{ flex: 1 }}>
         <Text style={s.small}>{label}</Text>
         <Text style={s.h3} numberOfLines={2}>{nama}</Text>
@@ -31,8 +34,18 @@ function Baris({ icon, tone, label, nama, lencana, nada }) {
 }
 
 // child: data anak terbaru. links: pengajuan anak itu. onBerubah: muat ulang Profil Anak.
-export function KartuFaskes({ token, child, links, onBerubah }) {
+// onDilihat: dipanggil setelah pengajuan ditolak ditandai sudah dilihat (hitung ulang badge).
+export function KartuFaskes({ token, child, links, onBerubah, onDilihat }) {
   const k = keadaanFaskes(child, links);
+  // Pengajuan ditolak yang belum dilihat: badge tetap tampil selama layar ini terbuka (memakai data saat dimuat),
+  // lalu ditandai sudah dilihat di server (kontrak 1.5.0) supaya badge di tab dan Beranda berkurang.
+  const belumDilihat = ditolakBelumDilihat((links || []).filter((l) => l.child === child?.id));
+  const idBelum = belumDilihat.map((l) => l.id).join(',');
+  useEffect(() => {
+    if (!idBelum) return;
+    Promise.all(idBelum.split(',').map((id) => Api.tandaiPengajuanDilihat(token, id).catch(() => null)))
+      .then(() => onDilihat?.());
+  }, [idBelum, token]); // onDilihat sengaja tidak ikut: cukup sekali per daftar pengajuan
   const [pilih, setPilih] = useState(false);
   const [proses, setProses] = useState('');
 
@@ -91,7 +104,7 @@ export function KartuFaskes({ token, child, links, onBerubah }) {
       ) : null}
       {!k.terhubung && !k.menunggu ? (
         <Baris icon="puskesmas" tone="blue" label="Faskes anak" nama={k.ditolak ? k.ditolak.name : 'Belum terhubung ke faskes'}
-          lencana={k.ditolak ? 'Pengajuan ditolak' : ''} nada="red" />
+          lencana={k.ditolak ? 'Pengajuan ditolak' : ''} nada="red" badge={belumDilihat.length} />
       ) : null}
 
       {k.ditolak ? (

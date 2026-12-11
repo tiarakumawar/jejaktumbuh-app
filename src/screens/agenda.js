@@ -6,6 +6,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Api from '../services/ApiService';
 import { useAuth } from '../context/AuthContext';
 import { useAnak } from '../context/AnakContext';
+import { useRingkasan } from '../context/RingkasanContext';
 import { PESAN, pesanUntukPengguna } from '../utils/pesanError';
 import { dariServer, formatTanggal, formatTanggalJam, teksWaktuServer } from '../utils/waktu';
 import { teksBiaya } from '../utils/fasilitas';
@@ -18,9 +19,10 @@ import {
   useIsiTab,
 } from '../components/ui';
 import {
-  aksiOrangTuaJadwal, BAGIAN_AGENDA, catatanJadwalWajib, panduanTersedia, pindahCatatan, slotTidakTersedia, statusUkurSendiri, usiaUntukPanduan, validasiJadwal,
+  aksiLembarStatus, aksiOrangTuaJadwal, BAGIAN_AGENDA, catatanJadwalWajib, judulTombolStatus, panduanTersedia, pindahCatatan, slotTidakTersedia, statusUkurSendiri, usiaUntukPanduan, validasiJadwal,
 } from '../utils/jadwal';
 import { LembarPindah } from '../components/pindahJadwal';
+import { LembarAksi } from '../components/lembarAksi';
 import { PilihSlot } from '../components/pilihDokter';
 import { bulanSejak } from './anak';
 import { RingkasanWaktu } from '../components/pemilihWaktu';
@@ -33,6 +35,8 @@ import { DaftarHomeService } from './homeService';
 import { DaftarKonsultasi } from './konsultasi';
 
 const BAGIAN = Object.entries(BAGIAN_AGENDA).map(([k, v]) => [k, v.judul]);
+// Badge di chip bagian: konsultasi dengan balasan dokter yang belum dibaca (kontrak 1.5.0)
+const BADGE_BAGIAN = { konsul: 'konsultasi_belum_dibaca' };
 
 // ---------- Tab Agenda ----------
 // Tiap bagian punya tombol berlabel sesuai isinya dan keterangan singkat apa yang bisa dilakukan.
@@ -46,6 +50,8 @@ export function AgendaScreen({ navigation, route }) {
   // ketika Agenda dibuka dari tab bar.
   useEffect(() => navigation.addListener('blur', () => navigation.setParams({ dari: undefined })), [navigation]);
   const info = BAGIAN_AGENDA[bagian];
+  const { jumlah } = useRingkasan();
+  const pilihan = BAGIAN.map(([k, l]) => [k, l, BADGE_BAGIAN[k] ? jumlah(BADGE_BAGIAN[k]) : 0]);
   const header = (
     <View>
       <View style={[s.row, { gap: 12, marginBottom: 16 }]}>
@@ -54,7 +60,7 @@ export function AgendaScreen({ navigation, route }) {
         ) : null}
         <Text style={s.h1}>Agenda</Text>
       </View>
-      <PilihBagian pilihan={BAGIAN} value={bagian} onChange={(k) => navigation.setParams({ bagian: k })} />
+      <PilihBagian pilihan={pilihan} value={bagian} onChange={(k) => navigation.setParams({ bagian: k })} />
       <Text style={[s.muted, { fontSize: 13, lineHeight: 19, marginBottom: 12 }]}>{info.keterangan}</Text>
       <TombolLabel title={info.tombol} onPress={() => navigation.navigate(info.layar)} style={{ alignSelf: 'flex-start', marginBottom: 16 }} />
     </View>
@@ -335,11 +341,11 @@ function CaraPemeriksaan({ jadwal, child, navigation }) {
 export function JadwalDetailScreen({ navigation, route }) {
   const { auth, role } = useAuth();
   const { anak } = useAnak();
+  const { muat: muatRingkasan } = useRingkasan();
   const { id, baru } = route.params;
   const fn = useCallback(() => Api.getAppointment(auth.token, id), [auth.token, id]);
   const { data, error, refreshing, reload, setData } = useMuatFokus(fn);
-  const [catatan, setCatatan] = useState('');
-  const [errCatatan, setErrCatatan] = useState('');
+  const [lembarStatus, setLembarStatus] = useState(false);
   const [proses, setProses] = useState('');
   const [aksiError, setAksiError] = useState('');
   const [rayakan, setRayakan] = useState(false);
@@ -363,8 +369,8 @@ export function JadwalDetailScreen({ navigation, route }) {
     setProses(status);
     try {
       setData(await Api.updateAppointmentStatus(auth.token, id, { status, statusNote }));
+      muatRingkasan();
       if (status === 'selesai') setRayakan(true); // petugas menandai pemeriksaan selesai
-      setCatatan('');
     } catch (e) {
       setAksiError(pesanUntukPengguna(e));
     } finally {
@@ -379,23 +385,13 @@ export function JadwalDetailScreen({ navigation, route }) {
     ]);
   }
 
-  function aksiPetugas(status) {
-    setErrCatatan('');
-    if ((status === 'ditolak' || status === 'dibatalkan') && !catatan.trim()) {
-      setErrCatatan(status === 'ditolak' ? 'Tulis alasan penolakan supaya orang tua tahu.' : 'Tulis alasan pembatalan supaya orang tua tahu.');
-      return;
-    }
-    const judul = {
-      dikonfirmasi: 'Konfirmasi jadwal?', ditolak: 'Tolak jadwal?', selesai: 'Tandai selesai?', dibatalkan: 'Batalkan jadwal wajib?',
-    }[status];
-    const pesan = {
-      selesai: 'Tandai selesai tanpa mencatat pengukuran? Untuk mencatat hasil timbang dan ukur, pilih Catat pengukuran.',
-      dibatalkan: 'Jadwal wajib yang dibatalkan petugas tidak dibuat ulang otomatis untuk bulan ini.',
-    }[status] || '';
-    Alert.alert(judul, pesan, [
-      { text: 'Batal', style: 'cancel' },
-      { text: 'Ya', onPress: () => ubahStatus(status, catatan.trim()) },
-    ]);
+  // Petugas: ubah status lewat lembar aksi (catatan di atas tombol). Error ditampilkan di lembar.
+  async function kirimStatus(status, catatanPetugas) {
+    const baru = await Api.updateAppointmentStatus(auth.token, id, { status, statusNote: catatanPetugas || undefined });
+    setData(baru);
+    setLembarStatus(false);
+    muatRingkasan();
+    if (status === 'selesai') setRayakan(true);
   }
 
   // Orang tua, jadwal wajib: ambil aksi yang tersedia dari server (konfirmasi hadir, pindah, ukur mandiri)
@@ -413,6 +409,7 @@ export function JadwalDetailScreen({ navigation, route }) {
     setProses('hadir');
     try {
       setData(await Api.konfirmasiHadir(auth.token, id));
+      muatRingkasan(); // jadwal wajib belum dikonfirmasi berkurang
     } catch (e) {
       setAksiError(pesanUntukPengguna(e));
     } finally {
@@ -488,24 +485,12 @@ export function JadwalDetailScreen({ navigation, route }) {
                 {aksi.includes('ukur') ? (
                   <Button title="Catat pengukuran" onPress={catatPengukuran} loading={proses === 'ukur'} style={{ marginBottom: 12 }} />
                 ) : null}
-                {aksi.includes('dikonfirmasi') ? (
-                  <Button title="Konfirmasi" onPress={() => aksiPetugas('dikonfirmasi')} loading={proses === 'dikonfirmasi'} style={{ marginBottom: 12 }} />
-                ) : null}
                 {aksi.includes('pindah') ? (
                   <Button title="Pindah jadwal" variant="secondary" onPress={() => setPindah(true)} style={{ marginBottom: 12 }} />
                 ) : null}
-                <Field label={aksi.includes('ditolak') || aksi.includes('dibatalkan')
-                  ? `Catatan untuk orang tua (wajib kalau ${aksi.includes('ditolak') ? 'menolak' : 'membatalkan'})` : 'Catatan untuk orang tua (boleh kosong)'}
-                  icon="edit" value={catatan} onChangeText={(t) => { setCatatan(t); setErrCatatan(''); }} error={errCatatan} multiline maxLength={500}
-                  placeholder="Misalnya: datang 15 menit lebih awal" />
-                {aksi.includes('selesai') ? (
-                  <Button title="Tandai selesai" variant="secondary" onPress={() => aksiPetugas('selesai')} loading={proses === 'selesai'} style={{ marginBottom: 12 }} />
-                ) : null}
-                {aksi.includes('ditolak') ? (
-                  <Button title="Tolak" variant="danger" onPress={() => aksiPetugas('ditolak')} loading={proses === 'ditolak'} />
-                ) : null}
-                {aksi.includes('dibatalkan') ? (
-                  <Button title="Batalkan jadwal" variant="danger" onPress={() => aksiPetugas('dibatalkan')} loading={proses === 'dibatalkan'} />
+                {judulTombolStatus(aksi) ? (
+                  <Button title={judulTombolStatus(aksi)} variant={aksi.includes('dikonfirmasi') ? 'primary' : 'secondary'}
+                    onPress={() => setLembarStatus(true)} style={{ marginBottom: 12 }} />
                 ) : null}
               </View>
             ) : null}
@@ -541,10 +526,20 @@ export function JadwalDetailScreen({ navigation, route }) {
         )}
       />
       <Perayaan tampil={rayakan} onSelesai={() => setRayakan(false)} />
+      {lembarStatus ? (
+        <LembarAksi judul={`Jadwal ${data.child_name || 'anak'}`} onTutup={() => setLembarStatus(false)}
+          keterangan={`${data.service_name || 'Pemeriksaan'} · ${formatTanggalJam(waktu)}`}
+          catatan={{
+            label: aksi.includes('ditolak') || aksi.includes('dibatalkan')
+              ? `Catatan untuk orang tua (wajib kalau ${aksi.includes('ditolak') ? 'menolak' : 'membatalkan'})` : 'Catatan untuk orang tua (boleh kosong)',
+            placeholder: 'Misalnya: datang 15 menit lebih awal', maks: 500,
+          }}
+          aksi={aksiLembarStatus(aksi)} onKirim={kirimStatus} />
+      ) : null}
       {pindah ? (
         <LembarPindah token={auth.token} jadwal={data} onTutup={() => setPindah(false)}
           catatan={pindahCatatan(data, role)}
-          onSelesai={(baru) => { setData(baru); setPindah(false); Alert.alert('Jadwal dipindah', `Jadwal baru: ${teksWaktuServer(baru.scheduled_at)}.`); }} />
+          onSelesai={(baru) => { setData(baru); setPindah(false); muatRingkasan(); Alert.alert('Jadwal dipindah', `Jadwal baru: ${teksWaktuServer(baru.scheduled_at)}.`); }} />
       ) : null}
     </Screen>
   );

@@ -215,9 +215,56 @@ function Bulan() {
   );
 }
 
+// Jam weker tersenyum (jam praktik dan jam layanan)
+function Jam() {
+  return (
+    <G>
+      <Circle cx={16} cy={13} r={6} fill="#FF8A65" />
+      <Circle cx={44} cy={13} r={6} fill="#FF8A65" />
+      <Rect x={18} y={50} width={5} height={9} rx={2.5} fill={J.gelap} transform="rotate(25 20 54)" />
+      <Rect x={37} y={50} width={5} height={9} rx={2.5} fill={J.gelap} transform="rotate(-25 40 54)" />
+      <Circle cx={30} cy={34} r={21} fill="#FF8A65" />
+      <Circle cx={30} cy={34} r={16.5} fill="#FFFFFF" />
+      <Path d="M30 19.5V22.5M30 45.5V48.5M15.5 34H18.5M41.5 34H44.5" stroke="#F0C9B5" strokeWidth={2.2} strokeLinecap="round" />
+      <Wajah cx={30} cy={31} jarak={10} mata={2} senyum={5} />
+    </G>
+  );
+}
+
+// Kartu nama dengan foto jerapah (profil dokter)
+function Profil() {
+  return (
+    <G>
+      <Rect x={5} y={14} width={50} height={38} rx={9} fill="#FFFFFF" />
+      <Rect x={5} y={14} width={50} height={10} rx={6} fill="#7EDBA4" />
+      <Rect x={5} y={19} width={50} height={5} fill="#7EDBA4" />
+      <Rect x={25} y={9} width={10} height={9} rx={3} fill={J.gelap} />
+      <Circle cx={20} cy={37} r={9} fill={J.kuning} />
+      <Circle cx={24} cy={32} r={2} fill={J.tutul} />
+      <Wajah cx={20} cy={36} jarak={6} mata={1.3} senyum={3} />
+      <Rect x={33} y={31} width={17} height={4} rx={2} fill="#B9B2C6" />
+      <Rect x={33} y={39} width={12} height={4} rx={2} fill="#E4DFEA" />
+      <Circle cx={51} cy={50} r={8} fill="#3B82E0" />
+      <Path d="M51 46V54M47 50H55" stroke="#FFFFFF" strokeWidth={2.6} strokeLinecap="round" />
+    </G>
+  );
+}
+
+// Amplop dengan hati kecil (pengajuan penghubungan anak ke faskes)
+function Pengajuan() {
+  return (
+    <G>
+      <Rect x={6} y={16} width={48} height={36} rx={8} fill="#FFFFFF" />
+      <Path d="M8 20 L30 37 L52 20" stroke="#FFB938" strokeWidth={3.2} strokeLinecap="round" strokeLinejoin="round" fill="none" />
+      <Wajah cx={30} cy={44} jarak={10} mata={1.8} senyum={4} />
+      <Path d="M47 6C44.5 3.5 40.5 5 40.5 8.5C40.5 12 47 16 47 16C47 16 53.5 12 53.5 8.5C53.5 5 49.5 3.5 47 6Z" fill="#FF7B6E" />
+    </G>
+  );
+}
+
 const DAFTAR = {
   jajan: Jajan, konsultasi: Konsultasi, dokter: Dokter, kuis: Kuis, fasilitas: Fasilitas, artikel: Artikel, jadwal: Jadwal,
-  matahari: Matahari, bulan: Bulan,
+  matahari: Matahari, bulan: Bulan, jam: Jam, profil: Profil, pengajuan: Pengajuan,
 };
 
 // Ilustrasi berukuran `size` (viewBox 60x60)

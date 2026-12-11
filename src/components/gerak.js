@@ -81,7 +81,7 @@ export function TekanMemantul({ onPress, children, style, accessibilityLabel, ge
 // ---------- Maskot yang sesekali berkedip, dan melambai saat diketuk ----------
 // Mata pose halo, ukur, berpikir, dan pose status (maskotPose.js) ada di (41,40) dan (59,40) pada viewBox 100x100.
 // Pose senang dan membaca matanya sudah terpejam, jadi tidak berkedip.
-const POSE_BERKEDIP = ['halo', 'ukur', 'berpikir', 'ceria', 'ceria_polos', 'khawatir', 'meteran'];
+const POSE_BERKEDIP = ['halo', 'ukur', 'berpikir', 'ceria', 'ceria_polos', 'khawatir', 'meteran', 'stetoskop', 'papan', 'kaca'];
 
 // Kelopak mata tertutup di atas gambar: maskot persegi 100x100 dengan mata di (41,40) dan (59,40).
 const MATA_BIASA = { lebar: 100, tinggi: 100, mata: [[41, 40], [59, 40]], skala: 1 };

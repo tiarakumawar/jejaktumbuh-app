@@ -6,6 +6,7 @@ import * as Api from '../services/ApiService';
 import { pesanUntukPengguna } from '../utils/pesanError';
 import { useAuth } from '../context/AuthContext';
 import { useAnak } from '../context/AnakContext';
+import { useRingkasan } from '../context/RingkasanContext';
 import { Icon } from '../components/icons';
 import {
   AppBar, Bulatan, Button, C, Card, Chip, Dekor, Empty, ErrorBox, F, IconBox, InfoBox, Loading, Maskot,
@@ -173,11 +174,12 @@ function BarisJadwal({ b, tema, onPress }) {
   );
 }
 
-function KartuJadwalTerdekat({ susunan, temaUntuk, navigation }) {
+// badge: jadwal wajib 7 hari ke depan yang belum dikonfirmasi hadir (kontrak 1.5.0)
+function KartuJadwalTerdekat({ susunan, temaUntuk, navigation, badge }) {
   if (!susunan?.baris.length) return null;
   return (
     <View style={{ marginBottom: 20 }}>
-      <SectionHeader title="Jadwal terdekat" action="Lihat semua" onAction={() => navigation.navigate('Agenda')} />
+      <SectionHeader title="Jadwal terdekat" action="Lihat semua" onAction={() => navigation.navigate('Agenda')} badge={badge} />
       <View style={[s.shadowCard, { backgroundColor: C.white, borderRadius: 24, padding: 8, gap: 8 }]}>
         {susunan.baris.map((b) => (
           <BarisJadwal key={b.child.id} b={b} tema={temaUntuk(b.child)}
@@ -195,8 +197,9 @@ function KartuJadwalTerdekat({ susunan, temaUntuk, navigation }) {
   );
 }
 
-// Sapaan sesuai waktu lokal HP dengan ilustrasi matahari atau bulan (utils/sapaan.js)
-function Sapaan({ nama, judul }) {
+// Sapaan sesuai waktu lokal HP dengan ilustrasi matahari atau bulan (utils/sapaan.js).
+// Dipakai juga dashboard dokter, petugas, dan admin.
+export function Sapaan({ nama, judul }) {
   const sekarang = new Date();
   const { ilustrasi } = sapaanWaktu(sekarang);
   return (
@@ -309,6 +312,7 @@ export function BerandaScreen({ navigation }) {
   const isiTab = useIsiTab(); // jarak bawah setinggi tab bar
   const { auth } = useAuth();
   const { anak, error: errorAnak, terpilih, pilih, muatUlang, temaUntuk } = useAnak();
+  const { jumlah, muat: muatRingkasan } = useRingkasan();
   const artikel = useLoad(() => Api.getArticles(''), []);
   const [ukur, setUkur] = useState({}); // pengukuran terakhir per id anak
   const [berikut, setBerikut] = useState({}); // respons /next-checkup per id anak (jadwal wajib, faskes terhubung)
@@ -350,7 +354,7 @@ export function BerandaScreen({ navigation }) {
 
   async function segarkan() {
     setSegar(true);
-    await Promise.all([muatUlang(), muatUkur(), muatJadwal(), artikel.muatDiam()]);
+    await Promise.all([muatUlang(), muatUkur(), muatJadwal(), artikel.muatDiam(), muatRingkasan()]);
     setSegar(false);
   }
 
@@ -362,8 +366,11 @@ export function BerandaScreen({ navigation }) {
 
   // 4 menu utama (lihat utils/menu.js).
   // Urutan Beranda: sapaan, kartu anak, menu, kartu jadwal, Tips hari ini, Artikel terbaru.
+  // Badge Konsultasi: balasan dokter yang belum dibaca
   const menu = MENU_BERANDA.map((x) => ({
-    ...x, onPress: () => navigation.navigate(...tujuanMenu(x, terpilih)), // params baru setiap tekan
+    ...x,
+    badge: x.label === 'Konsultasi' ? jumlah('konsultasi_belum_dibaca') : 0,
+    onPress: () => navigation.navigate(...tujuanMenu(x, terpilih)), // params baru setiap tekan
   }));
 
   return (
@@ -389,7 +396,8 @@ export function BerandaScreen({ navigation }) {
 
         <MenuGrid item={menu} />
 
-        <KartuJadwalTerdekat susunan={susunan} temaUntuk={temaUntuk} navigation={navigation} />
+        <KartuJadwalTerdekat susunan={susunan} temaUntuk={temaUntuk} navigation={navigation}
+          badge={jumlah('jadwal_wajib_belum_dikonfirmasi_7_hari')} />
 
         {/* Tips mengikuti umur anak yang sedang tampil di kartu (berganti saat kartu digeser) */}
         <BannerTips navigation={navigation} child={terpilih} />

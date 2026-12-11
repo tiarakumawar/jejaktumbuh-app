@@ -162,3 +162,36 @@ export function catatanJadwalWajib(aksi, next) {
   }
   return next?.catatan || 'Jadwal ini sudah tidak bisa diubah lagi.';
 }
+
+// ---------- Lembar ubah status jadwal (petugas) ----------
+// aksi: hasil aksiPetugasJadwal. Hanya aksi yang memakai catatan masuk ke lembar (ukur dan pindah punya tombol
+// sendiri). Urutan tombol: aksi utama dulu, aksi berbahaya terakhir. Catatan selalu di atas tombol.
+const AKSI_STATUS = {
+  dikonfirmasi: { title: 'Konfirmasi jadwal', variant: 'primary' },
+  selesai: {
+    title: 'Tandai selesai', variant: 'secondary',
+    konfirmasi: { judul: 'Tandai selesai?', pesan: 'Tandai selesai tanpa mencatat pengukuran? Untuk mencatat hasil timbang dan ukur, pilih Catat pengukuran.', ya: 'Ya, selesai' },
+  },
+  ditolak: {
+    title: 'Tolak jadwal', variant: 'danger', wajibCatatan: true, pesanWajib: 'Tulis alasan penolakan supaya orang tua tahu.',
+    konfirmasi: { judul: 'Tolak jadwal?', pesan: 'Orang tua akan melihat alasan yang kamu tulis.', ya: 'Tolak', bahaya: true },
+  },
+  dibatalkan: {
+    title: 'Batalkan jadwal', variant: 'danger', wajibCatatan: true, pesanWajib: 'Tulis alasan pembatalan supaya orang tua tahu.',
+    konfirmasi: { judul: 'Batalkan jadwal wajib?', pesan: 'Jadwal wajib yang dibatalkan petugas tidak dibuat ulang otomatis untuk bulan ini.', ya: 'Batalkan', bahaya: true },
+  },
+};
+export function aksiLembarStatus(aksi = []) {
+  return ['dikonfirmasi', 'selesai', 'ditolak', 'dibatalkan']
+    .filter((k) => aksi.includes(k))
+    .map((kode) => ({ kode, ...AKSI_STATUS[kode] }));
+}
+// Label tombol pembuka lembar, misalnya "Konfirmasi atau tolak" / "Tandai selesai atau batalkan"
+export function judulTombolStatus(aksi = []) {
+  const kata = { dikonfirmasi: 'Konfirmasi', selesai: 'Tandai selesai', ditolak: 'tolak', dibatalkan: 'batalkan' };
+  const ada = aksiLembarStatus(aksi).map((a) => kata[a.kode]);
+  if (!ada.length) return '';
+  const [awal, ...lain] = ada;
+  const huruf = awal.charAt(0).toUpperCase() + awal.slice(1);
+  return lain.length ? `${huruf} atau ${lain.join(' atau ')}` : huruf;
+}

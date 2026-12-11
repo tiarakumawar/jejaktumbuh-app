@@ -1,7 +1,7 @@
 // Layar Cek Jajanan: menilai kadar gula, garam, dan lemak jajanan dari label gizi
 // memakai API CekJajan milik Kelompok MandaBita (lihat cekJajanCepat di ApiService.js).
 import React, { useEffect, useState } from 'react';
-import { KeyboardAvoidingView, Platform, Pressable, ScrollView, Text, View } from 'react-native';
+import { KeyboardAvoidingView, Pressable, ScrollView, Text, View } from 'react-native';
 import * as Api from '../services/ApiService';
 import { pesanUntukPengguna } from '../utils/pesanError';
 import { useAuth } from '../context/AuthContext';
@@ -9,6 +9,7 @@ import { useAnak } from '../context/AnakContext';
 import { AppBar, Bubble, Button, C, Card, Chip, ErrorBox, F, Field, InfoBox, Loading, Maskot, NADA, Screen, s } from '../components/ui';
 import { KolomWaktu } from '../components/pemilihWaktu';
 import { FormShell, PesanForm, PilihAnak } from '../components/formulir';
+import { PERILAKU_KEYBOARD } from '../components/lembarAksi';
 import { awalHari, ymdLokal } from '../utils/waktu';
 import { LABEL_PERKIRAAN, nadaNutri } from './riwayatJajan';
 import { koma } from './anak';
@@ -162,7 +163,7 @@ export function CekJajanScreen({ navigation, route }) {
 
   return (
     <Screen>
-      <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+      <KeyboardAvoidingView style={{ flex: 1 }} behavior={PERILAKU_KEYBOARD}>
         <ScrollView contentContainerStyle={[s.content, { paddingBottom: 40 }]} keyboardShouldPersistTaps="handled">
           <AppBar title="Cek Jajanan" onBack={() => navigation.goBack()} />
 

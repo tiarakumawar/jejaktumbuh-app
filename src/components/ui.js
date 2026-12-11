@@ -9,6 +9,7 @@ import { DEKOR } from './aset';
 import { SEMUA_POSE } from './maskotPose';
 import { Ilustrasi, LatarGumpalan } from './ilustrasi';
 import { TekanMemantul, gayaMuncul, useMunculBergantian } from './gerak';
+import { labelBadge } from '../utils/ringkasan';
 
 export const C = {
   primary: '#FFB938',      // kuning: tombol utama, tab aktif, chip aktif
@@ -71,6 +72,23 @@ export function inisial(nama) {
 }
 
 // Maskot Jeje. Pose: halo, senang, berpikir, membaca, ukur, sedih
+// Bulatan merah berisi angka notifikasi (maksimal "9+"). Angka 0 atau kosong: tidak tampil.
+// Merah tua supaya teks putih kecil tetap terbaca (kontras di atas 4,5).
+export const MERAH_BADGE = '#D7263D';
+export function Badge({ angka, style }) {
+  const teks = labelBadge(angka);
+  if (!teks) return null;
+  return (
+    <View pointerEvents="none" accessible accessibilityLabel={`${teks} baru`}
+      style={[{
+        minWidth: 20, height: 20, borderRadius: 10, paddingHorizontal: 5, backgroundColor: MERAH_BADGE,
+        alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderColor: C.white,
+      }, style]}>
+      <Text style={{ fontFamily: F.bold, fontSize: 10, lineHeight: 13, color: C.white }}>{teks}</Text>
+    </View>
+  );
+}
+
 export function Maskot({ pose = 'halo', size = 100, style }) {
   return (
     <View style={[{ width: size, height: size }, style]} pointerEvents="none">
@@ -251,21 +269,23 @@ export function GridAksi({ aksi, kolom = 2, tinggi = 64, style }) {
 // Tiap menu: ilustrasi (ilustrasi.js) di atas latar gumpalan pastel yang sedikit miring, label pendek di bawah,
 // stiker "Baru" opsional. Saat layar dibuka, menu muncul bergantian sambil memantul; saat ditekan,
 // mengecil sedikit lalu kembali dengan getar halus (gerak.js).
-// item: [{ label, ilustrasi, tone, rotasi, varian, baru, onPress }]
+// item: [{ label, ilustrasi, tone, rotasi, varian, baru, badge, baris, onPress }]. badge (angka notifikasi) menggantikan
+// stiker Baru. baris: jumlah baris label (bawaan 1; dashboard memakai 2 untuk label panjang seperti "Dokter ke rumah").
 export function MenuGrid({ item, style }) {
   const muncul = useMunculBergantian(item.length);
   return (
     <View style={[{ flexDirection: 'row', marginBottom: 20 }, style]}>
       {item.map((m, i) => (
         <Animated.View key={m.label} style={[{ flex: 1 }, gayaMuncul(muncul[i])]}>
-          <TekanMemantul onPress={m.onPress} accessibilityLabel={m.baru ? `${m.label}, baru` : m.label}
+          <TekanMemantul onPress={m.onPress}
+            accessibilityLabel={m.badge ? `${m.label}, ${labelBadge(m.badge)} baru` : m.baru ? `${m.label}, baru` : m.label}
             style={{ alignItems: 'center', paddingTop: 8, paddingBottom: 4, minHeight: 100 }}>
             <View style={{ width: 64, height: 64, alignItems: 'center', justifyContent: 'center' }}>
               <LatarGumpalan warna={(NADA[m.tone] || NADA.yellow).bg} size={60} rotasi={m.rotasi || 0} varian={m.varian || 0}
                 style={{ position: 'absolute', left: 2, top: 4 }} />
               {/* ilustrasi sedikit keluar dari latar ke atas */}
               <Ilustrasi nama={m.ilustrasi} size={58} style={{ position: 'absolute', left: 3, top: -6 }} />
-              {m.baru ? (
+              {m.badge ? <Badge angka={m.badge} style={{ position: 'absolute', right: -6, top: -6 }} /> : m.baru ? (
                 <View style={{
                   position: 'absolute', right: -10, top: -6, backgroundColor: C.dangerBtnText, borderRadius: 8,
                   paddingHorizontal: 6, paddingVertical: 1, transform: [{ rotate: '12deg' }],
@@ -274,8 +294,8 @@ export function MenuGrid({ item, style }) {
                 </View>
               ) : null}
             </View>
-            <Text numberOfLines={1}
-              style={{ fontFamily: F.semibold, fontSize: 12, lineHeight: 16, color: C.text, textAlign: 'center', marginTop: 8 }}>
+            <Text numberOfLines={m.baris || 1}
+              style={{ fontFamily: F.semibold, fontSize: 12, lineHeight: 16, color: C.text, textAlign: 'center', marginTop: 8, paddingHorizontal: 2 }}>
               {m.label}
             </Text>
           </TekanMemantul>
@@ -357,10 +377,14 @@ export function InfoBox({ text, tone = 'yellow', icon = 'info', style, children 
   );
 }
 
-export function SectionHeader({ title, action, onAction, style }) {
+// badge: angka notifikasi di samping judul (opsional)
+export function SectionHeader({ title, action, onAction, style, badge }) {
   return (
     <View style={[s.sectionHeader, style]}>
-      <Text style={s.h2}>{title}</Text>
+      <View style={[s.row, { gap: 8, flexShrink: 1 }]}>
+        <Text style={s.h2}>{title}</Text>
+        <Badge angka={badge} />
+      </View>
       {action ? (
         <Pressable onPress={onAction} hitSlop={8}>
           <Text style={s.link}>{action}</Text>
